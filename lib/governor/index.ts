@@ -104,15 +104,15 @@ export async function runGovernor(ctx: RunGovernorCtx): Promise<void> {
         }
 
         // Mark pending so we don't re-trigger; arm cooldown.
+        // This MUST happen before dispatching summarize: session.summarize
+        // re-renders the conversation, which re-fires this transform hook.
+        // The pendingCompaction guard (checked at the top of runGovernor) is
+        // what prevents that reentrant pass from triggering a second compaction.
         state.governor.pendingCompaction = true
         state.governor.cooldownRemaining = fb.cooldownTurns
 
         const before = measuredTokens
-        await client.session.summarize({
-            path: { id: state.sessionId },
-            body: { providerID: params.providerId, modelID: params.modelId },
-        })
-
+        // Optimistic record; afterTokens is reconciled on the next real turn.
         state.governor.lastReclaim = {
             at: Date.now(),
             beforeTokens: before,
@@ -124,6 +124,28 @@ export async function runGovernor(ctx: RunGovernorCtx): Promise<void> {
                 `DCP fallback compacting context (was ~${Math.round(before / 1000)}k tokens)`,
             )
         }
+
+        // FIRE-AND-FORGET: do NOT await summarize inside the transform hook.
+        // Awaiting here deadlocks — summarize is an HTTP call to the same server
+        // that is currently blocked waiting for this hook to return. Dispatch it
+        // detached so the hook returns immediately; errors surface asynchronously.
+        const sessionId = state.sessionId
+        void client.session
+            .summarize({
+                path: { id: sessionId },
+                body: { providerID: params.providerId, modelID: params.modelId },
+            })
+            .catch((e: unknown) => {
+                logger.error("[governor] session.summarize failed", e)
+                state.governor.lastReclaim = {
+                    at: Date.now(),
+                    beforeTokens: before,
+                    afterTokens: -1,
+                    ok: false,
+                }
+                // Clear the flag so a failed dispatch doesn't strand the governor.
+                state.governor.pendingCompaction = false
+            })
     } catch (e) {
         // A failed governor pass must NEVER break the user's turn.
         logger.error("[governor] unexpected error (ignored)", e)
