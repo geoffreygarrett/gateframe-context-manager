@@ -122,20 +122,20 @@ Conservative default config:
 
 ```jsonc
 {
-  "fallback": {
-    "enabled": true,
-    "strategy": "compact",
-    "hardThreshold": "85%",
-    "targetAfterCompact": "55%",
-    "minimumPreserveBudget": "25%",
-    "maxCompactionAttempts": 1,
-    "cooldownTurns": 4,
-    "minContextToAct": "60%",
-    "notify": true,
-    "debug": false,
-    "customCompactionPrompt": null,
-    "preserveTags": ["spec", "plan"]
-  }
+    "fallback": {
+        "enabled": true,
+        "strategy": "compact",
+        "hardThreshold": "85%",
+        "targetAfterCompact": "55%",
+        "minimumPreserveBudget": "25%",
+        "maxCompactionAttempts": 1,
+        "cooldownTurns": 4,
+        "minContextToAct": "60%",
+        "notify": true,
+        "debug": false,
+        "customCompactionPrompt": null,
+        "preserveTags": ["spec", "plan"],
+    },
 }
 ```
 

@@ -54,9 +54,7 @@ export interface GovernorDecision {
 
 export interface GovernorRuntimeState {
     cooldownRemaining: number
-    lastReclaim:
-        | { at: number; beforeTokens: number; afterTokens: number; ok: boolean }
-        | null
+    lastReclaim: { at: number; beforeTokens: number; afterTokens: number; ok: boolean } | null
     lastContractPath: string | null
     lastContinuityConfidence: "high" | "medium" | "low" | null
     lastResumeValidationPassed: boolean | null

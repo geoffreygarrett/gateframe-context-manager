@@ -5,11 +5,7 @@ import { execSync } from "node:child_process"
 import { mkdtempSync, readFileSync, existsSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import {
-    captureContract,
-    persistContract,
-    renderContractMarkdown,
-} from "../lib/governor/contract"
+import { captureContract, persistContract, renderContractMarkdown } from "../lib/governor/contract"
 import type { WorkflowContract } from "../lib/governor/types"
 
 function sampleContract(): WorkflowContract {

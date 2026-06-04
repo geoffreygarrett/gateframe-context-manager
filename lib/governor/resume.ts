@@ -39,7 +39,10 @@ export function validateResume(
     if (!activeFilesPreserved) missing.push("activeFiles")
 
     const passed = missing.length === 0
-    const confidence: ResumeValidation["confidence"] =
-        passed ? "high" : missing.length <= 1 ? "medium" : "low"
+    const confidence: ResumeValidation["confidence"] = passed
+        ? "high"
+        : missing.length <= 1
+          ? "medium"
+          : "low"
     return { passed, missing, confidence }
 }

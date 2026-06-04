@@ -80,8 +80,7 @@ export function captureContract(input: GovernorCaptureInput): WorkflowContract {
     return {
         capturedAt: Date.now(),
         sessionId,
-        objective:
-            derived.objective || "(unknown — verify before relying on summary)",
+        objective: derived.objective || "(unknown — verify before relying on summary)",
         currentStep: derived.currentStep || "(unknown)",
         activePlanOrSpecPath: derived.activePlanOrSpecPath ?? null,
         activeFiles: derived.activeFiles ?? [],
@@ -99,9 +98,7 @@ export function captureContract(input: GovernorCaptureInput): WorkflowContract {
         importantDecisions: derived.importantDecisions ?? [],
         constraints: derived.constraints ?? [],
         openQuestions: derived.openQuestions ?? [],
-        nextIntendedAction:
-            derived.nextIntendedAction ||
-            "(unknown — do not assume completion)",
+        nextIntendedAction: derived.nextIntendedAction || "(unknown — do not assume completion)",
         confidence: derived.confidence ?? "low",
         source: "auto",
     }

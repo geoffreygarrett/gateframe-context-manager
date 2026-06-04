@@ -40,6 +40,7 @@ Files created/modified in THIS repo (`/home/nick/projects/opencode-plugin-restar
 ## Task 1: Fork the DCP source into this repo
 
 **Files:**
+
 - Create: all of `/home/nick/projects/opencode-plugin-restart` source from `/tmp/opencode/dcp-src` (excluding `.git`, `node_modules`, `dist`, `package-lock.json` regenerated later)
 
 - [ ] **Step 1: Copy source tree (excluding VCS/build artifacts)**
@@ -61,6 +62,7 @@ npm install
 npm run typecheck
 npm test
 ```
+
 Expected: typecheck clean; existing upstream tests pass. This establishes a known-good baseline. If anything fails here, STOP and resolve before proceeding (do not layer Governor changes on a broken baseline).
 
 - [ ] **Step 4: Rename the package and add attribution in README**
@@ -79,6 +81,7 @@ git commit -m "chore: fork @tarquinen/opencode-dcp 3.1.12 as opencode-dcp-govern
 ## Task 2: Governor types
 
 **Files:**
+
 - Create: `lib/governor/types.ts`
 
 - [ ] **Step 1: Write the types**
@@ -140,9 +143,7 @@ export interface GovernorDecision {
 
 export interface GovernorRuntimeState {
     cooldownRemaining: number
-    lastReclaim:
-        | { at: number; beforeTokens: number; afterTokens: number; ok: boolean }
-        | null
+    lastReclaim: { at: number; beforeTokens: number; afterTokens: number; ok: boolean } | null
     lastContractPath: string | null
     lastContinuityConfidence: "high" | "medium" | "low" | null
     lastResumeValidationPassed: boolean | null
@@ -180,6 +181,7 @@ git commit -m "feat(governor): add governor types"
 ## Task 3: Budget parsing (pure, TDD)
 
 **Files:**
+
 - Create: `lib/governor/parse.ts`
 - Test: `tests/governor-parse.test.ts`
 
@@ -265,6 +267,7 @@ git commit -m "feat(governor): add budget parsing with tests"
 ## Task 4: Threshold decision logic (pure, TDD)
 
 **Files:**
+
 - Create: `lib/governor/threshold.ts`
 - Test: `tests/governor-threshold.test.ts`
 
@@ -292,7 +295,13 @@ const baseConfig: FallbackConfig = {
     preserveTags: ["spec", "plan"],
 }
 
-const ACT = { config: baseConfig, maxLimit: 100000, measuredTokens: 90000, cooldownRemaining: 0, safePoint: true }
+const ACT = {
+    config: baseConfig,
+    maxLimit: 100000,
+    measuredTokens: 90000,
+    cooldownRemaining: 0,
+    safePoint: true,
+}
 
 test("acts when above hardThreshold, not cooling, above minContextToAct, at safe point", () => {
     const d = evaluateGovernor(ACT)
@@ -374,18 +383,38 @@ export function evaluateGovernor(input: EvaluateInput): GovernorDecision {
     }
 
     if (!safePoint) {
-        return { action: "skip", reason: "not at a safe point (tool/edit/shell/reclaim in progress)", ...base }
+        return {
+            action: "skip",
+            reason: "not at a safe point (tool/edit/shell/reclaim in progress)",
+            ...base,
+        }
     }
     if (cooldownRemaining > 0) {
-        return { action: "skip", reason: `cooldown active (${cooldownRemaining} turns remaining)`, ...base }
+        return {
+            action: "skip",
+            reason: `cooldown active (${cooldownRemaining} turns remaining)`,
+            ...base,
+        }
     }
     if (measuredTokens < minActTokens) {
-        return { action: "skip", reason: `below minimum context to act (${measuredTokens} < ${minActTokens})`, ...base }
+        return {
+            action: "skip",
+            reason: `below minimum context to act (${measuredTokens} < ${minActTokens})`,
+            ...base,
+        }
     }
     if (measuredTokens < hardThresholdTokens) {
-        return { action: "skip", reason: `below hard threshold (${measuredTokens} < ${hardThresholdTokens})`, ...base }
+        return {
+            action: "skip",
+            reason: `below hard threshold (${measuredTokens} < ${hardThresholdTokens})`,
+            ...base,
+        }
     }
-    return { action: "act", reason: `above hard threshold (${measuredTokens} >= ${hardThresholdTokens})`, ...base }
+    return {
+        action: "act",
+        reason: `above hard threshold (${measuredTokens} >= ${hardThresholdTokens})`,
+        ...base,
+    }
 }
 ```
 
@@ -406,6 +435,7 @@ git commit -m "feat(governor): add threshold decision logic with tests"
 ## Task 5: Config integration (`fallback` namespace)
 
 **Files:**
+
 - Modify: `lib/config.ts` (interface ~58-74, defaults ~656-704, clone ~899-930, merge ~932-952, VALID_CONFIG_KEYS ~93-137, validateConfigTypes)
 
 - [ ] **Step 1: Add the `fallback` field to `PluginConfig` and import `FallbackConfig`**
@@ -461,6 +491,7 @@ git commit -m "feat(governor): add fallback config namespace"
 ## Task 6: SessionState governor field
 
 **Files:**
+
 - Modify: `lib/state/types.ts` (add field to `SessionState`)
 - Modify: `lib/state/state.ts` (`createSessionState`)
 
@@ -489,6 +520,7 @@ git commit -m "feat(governor): add governor runtime state to session"
 ## Task 7: Contract capture + persistence (TDD)
 
 **Files:**
+
 - Create: `lib/governor/contract.ts`
 - Test: `tests/governor-contract.test.ts`
 
@@ -647,6 +679,7 @@ git commit -m "feat(governor): add contract persistence with tests"
 ## Task 8: Resume validation (TDD)
 
 **Files:**
+
 - Create: `lib/governor/resume.ts`
 - Test: `tests/governor-resume.test.ts`
 
@@ -661,18 +694,30 @@ import type { WorkflowContract } from "../lib/governor/types"
 
 function contract(): WorkflowContract {
     return {
-        capturedAt: 1, sessionId: "s", objective: "Build the parser",
-        currentStep: "implementing tokenizer", activePlanOrSpecPath: "docs/plan.md",
-        activeFiles: ["lib/tokenizer.ts"], recentlyModifiedFiles: [],
-        gitStatusSummary: "", gitDiffSummary: "", commandsRun: [],
-        validationResults: "2 tests failing", knownFailures: ["edge case X fails"],
-        importantDecisions: [], constraints: ["no new deps"], openQuestions: [],
-        nextIntendedAction: "fix edge case X", confidence: "high", source: "auto",
+        capturedAt: 1,
+        sessionId: "s",
+        objective: "Build the parser",
+        currentStep: "implementing tokenizer",
+        activePlanOrSpecPath: "docs/plan.md",
+        activeFiles: ["lib/tokenizer.ts"],
+        recentlyModifiedFiles: [],
+        gitStatusSummary: "",
+        gitDiffSummary: "",
+        commandsRun: [],
+        validationResults: "2 tests failing",
+        knownFailures: ["edge case X fails"],
+        importantDecisions: [],
+        constraints: ["no new deps"],
+        openQuestions: [],
+        nextIntendedAction: "fix edge case X",
+        confidence: "high",
+        source: "auto",
     }
 }
 
 test("passes when summary mentions objective, next action, and known failure", () => {
-    const summary = "We are building the parser. Next: fix edge case X. Note: edge case X fails. Constraint: no new deps. File lib/tokenizer.ts."
+    const summary =
+        "We are building the parser. Next: fix edge case X. Note: edge case X fails. Constraint: no new deps. File lib/tokenizer.ts."
     const r = validateResume(contract(), summary)
     assert.equal(r.passed, true)
     assert.equal(r.missing.length, 0)
@@ -736,8 +781,11 @@ export function validateResume(
     if (!activeFilesPreserved) missing.push("activeFiles")
 
     const passed = missing.length === 0
-    const confidence: ResumeValidation["confidence"] =
-        passed ? "high" : missing.length <= 1 ? "medium" : "low"
+    const confidence: ResumeValidation["confidence"] = passed
+        ? "high"
+        : missing.length <= 1
+          ? "medium"
+          : "low"
     return { passed, missing, confidence }
 }
 ```
@@ -759,6 +807,7 @@ git commit -m "feat(governor): add resume validation with tests"
 ## Task 9: Contract auto-capture from session
 
 **Files:**
+
 - Modify: `lib/governor/contract.ts` (add `captureContract`)
 
 - [ ] **Step 1: Add `captureContract` that builds a `WorkflowContract` from available signals**
@@ -788,7 +837,10 @@ export function captureContract(input: GovernorCaptureInput): WorkflowContract {
         activePlanOrSpecPath: derived.activePlanOrSpecPath ?? null,
         activeFiles: derived.activeFiles ?? [],
         recentlyModifiedFiles: gitStatus
-            ? gitStatus.split("\n").map((l) => l.slice(3)).filter(Boolean)
+            ? gitStatus
+                  .split("\n")
+                  .map((l) => l.slice(3))
+                  .filter(Boolean)
             : [],
         gitStatusSummary: gitStatus || "(clean)",
         gitDiffSummary: gitDiffStat || "(no diff)",
@@ -847,6 +899,7 @@ git commit -m "feat(governor): add contract auto-capture from git + derived sign
 ## Task 10: Governor orchestrator + token measurement
 
 **Files:**
+
 - Create: `lib/governor/index.ts`
 
 - [ ] **Step 1: Write the orchestrator**
@@ -963,9 +1016,16 @@ export async function runGovernor(ctx: RunGovernorCtx): Promise<void> {
             body: { providerID: params.providerId, modelID: params.modelId },
         })
 
-        state.governor.lastReclaim = { at: Date.now(), beforeTokens: before, afterTokens: -1, ok: true }
+        state.governor.lastReclaim = {
+            at: Date.now(),
+            beforeTokens: before,
+            afterTokens: -1,
+            ok: true,
+        }
         if (fb.notify) {
-            await notify(`DCP fallback compacting context (was ~${Math.round(before / 1000)}k tokens)`)
+            await notify(
+                `DCP fallback compacting context (was ~${Math.round(before / 1000)}k tokens)`,
+            )
         }
     } catch (e) {
         // A failed governor pass must NEVER break the user's turn.
@@ -994,6 +1054,7 @@ git commit -m "feat(governor): add orchestrator and token measurement"
 ## Task 11: Wire into message-transform handler + post-compaction reconciliation
 
 **Files:**
+
 - Modify: `lib/hooks.ts` (`createChatMessageTransformHandler`, near end ~line 151 after all pruning/injection)
 
 - [ ] **Step 1: Call `runGovernor` after pruning/injection, before/around `saveContext`**
@@ -1056,7 +1117,10 @@ if (state.governor.pendingCompaction && state.sessionId) {
     const before = state.governor.lastReclaim?.beforeTokens ?? 0
     if (config.fallback.notify) {
         await client.tui.showToast({
-            body: { message: `DCP fallback compacted context: ${Math.round(before / 1000)}k -> ${Math.round(after / 1000)}k`, variant: "info" },
+            body: {
+                message: `DCP fallback compacted context: ${Math.round(before / 1000)}k -> ${Math.round(after / 1000)}k`,
+                variant: "info",
+            },
         })
     }
     state.governor.pendingCompaction = false
@@ -1082,6 +1146,7 @@ git commit -m "feat(governor): wire governor into message-transform with reconci
 ## Task 12: Contract injection via `experimental.session.compacting`
 
 **Files:**
+
 - Modify: `index.ts` (add the hook to the returned hooks object)
 
 - [ ] **Step 1: Add the hook**
@@ -1143,6 +1208,7 @@ git commit -m "feat(governor): inject workflow contract into compaction prompt"
 ## Task 13: `/dcp fallback stats` and `/dcp fallback resume` commands
 
 **Files:**
+
 - Create: `lib/commands/fallback.ts`
 - Modify: `lib/commands/index.ts` (export new handlers)
 - Modify: `lib/hooks.ts` (`createCommandExecuteHandler`, add `fallback` branch)
@@ -1177,9 +1243,15 @@ export async function handleFallbackStatsCommand(ctx: CommandCtx): Promise<never
         `  enabled: ${fb.enabled}`,
         `  strategy: ${fb.strategy}`,
         `  resolved max limit: ${maxLimit ?? "UNRESOLVABLE (disabled)"}`,
-        maxLimit ? `  hardThreshold: ${parseBudget(fb.hardThreshold, maxLimit)} (${fb.hardThreshold})` : "",
-        maxLimit ? `  targetAfterCompact: ${parseBudget(fb.targetAfterCompact, maxLimit)} (${fb.targetAfterCompact})` : "",
-        maxLimit ? `  minimumPreserveBudget: ${parseBudget(fb.minimumPreserveBudget, maxLimit)} (${fb.minimumPreserveBudget})` : "",
+        maxLimit
+            ? `  hardThreshold: ${parseBudget(fb.hardThreshold, maxLimit)} (${fb.hardThreshold})`
+            : "",
+        maxLimit
+            ? `  targetAfterCompact: ${parseBudget(fb.targetAfterCompact, maxLimit)} (${fb.targetAfterCompact})`
+            : "",
+        maxLimit
+            ? `  minimumPreserveBudget: ${parseBudget(fb.minimumPreserveBudget, maxLimit)} (${fb.minimumPreserveBudget})`
+            : "",
         `  cooldownRemaining: ${g.cooldownRemaining}`,
         `  pendingCompaction: ${g.pendingCompaction}`,
         `  disabledReason: ${g.disabledReason ?? "(none)"}`,
@@ -1202,7 +1274,8 @@ export async function handleFallbackResumeCommand(ctx: CommandCtx): Promise<neve
             ? readFileSync(mdPath, "utf8")
             : readFileSync(g.lastContractPath, "utf8")
     } else {
-        message = "No saved workflow contract found. The governor has not compacted this session yet."
+        message =
+            "No saved workflow contract found. The governor has not compacted this session yet."
     }
     await client.tui.showToast({ body: { message, variant: "info" } })
     throw new Error(SENTINEL_RESUME)
@@ -1304,7 +1377,7 @@ Record outcomes (before/after token sizes, any continuity issues) in the spec's 
 
 ## Self-Review Checklist (run before declaring plan complete)
 
-- Spec coverage: config namespace (T5), measurement post-DCP (T10/T11), hardThreshold/target/minPreserve/minContextToAct (T3/T4), cooldown (T4/T10), contract capture+persist outside context (T7/T9), contract injection into compaction (T12), native compaction trigger (T10), resume validation + low-confidence warning (T8/T11), failure policy / never break turn (T10 try-catch, capture-fail-skip), safe points (T4 `safePoint` param + test; T10 `isSafePoint()` checks `pendingCompaction` and running/pending `state.toolParameters`), stats + resume commands (T13), packaging/build (T14), Nick test plan (T15). 
+- Spec coverage: config namespace (T5), measurement post-DCP (T10/T11), hardThreshold/target/minPreserve/minContextToAct (T3/T4), cooldown (T4/T10), contract capture+persist outside context (T7/T9), contract injection into compaction (T12), native compaction trigger (T10), resume validation + low-confidence warning (T8/T11), failure policy / never break turn (T10 try-catch, capture-fail-skip), safe points (T4 `safePoint` param + test; T10 `isSafePoint()` checks `pendingCompaction` and running/pending `state.toolParameters`), stats + resume commands (T13), packaging/build (T14), Nick test plan (T15).
 - Placeholder scan: all code steps contain real code; "(unknown)" markers are intentional per spec's uncertainty requirement, not placeholders.
 - Type consistency: `FallbackConfig`, `GovernorRuntimeState`, `WorkflowContract`, `GovernorDecision`, `GovernorCaptureInput` defined in T2/T9, consumed consistently in T3/T4/T7/T10/T13.
 - Open verification risks to confirm during implementation: exact `getCurrentParams` return field names (`providerId` vs `providerID`); existing `createChatMessageTransformHandler` factory signature (whether `client`/`directory` already threaded); the plain-text extraction helper name in `lib/messages`; sentinel-swallowing allowlist in command handler.

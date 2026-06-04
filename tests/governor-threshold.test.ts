@@ -18,7 +18,13 @@ const baseConfig: FallbackConfig = {
     preserveTags: ["spec", "plan"],
 }
 
-const ACT = { config: baseConfig, maxLimit: 100000, measuredTokens: 90000, cooldownRemaining: 0, safePoint: true }
+const ACT = {
+    config: baseConfig,
+    maxLimit: 100000,
+    measuredTokens: 90000,
+    cooldownRemaining: 0,
+    safePoint: true,
+}
 
 test("acts when above hardThreshold, not cooling, above minContextToAct, at safe point", () => {
     const d = evaluateGovernor(ACT)

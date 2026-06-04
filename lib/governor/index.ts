@@ -16,7 +16,11 @@ export interface RunGovernorCtx {
     client: any
     config: PluginConfig
     state: SessionState
-    logger: { info: (m: string) => void; error: (m: string, e?: unknown) => void; debug: (m: string) => void }
+    logger: {
+        info: (m: string) => void
+        error: (m: string, e?: unknown) => void
+        debug: (m: string) => void
+    }
     messages: WithParts[]
     rootDir: string
     notify: (message: string) => Promise<void> | void
@@ -108,9 +112,16 @@ export async function runGovernor(ctx: RunGovernorCtx): Promise<void> {
             body: { providerID: params.providerId, modelID: params.modelId },
         })
 
-        state.governor.lastReclaim = { at: Date.now(), beforeTokens: before, afterTokens: -1, ok: true }
+        state.governor.lastReclaim = {
+            at: Date.now(),
+            beforeTokens: before,
+            afterTokens: -1,
+            ok: true,
+        }
         if (fb.notify) {
-            await notify(`DCP fallback compacting context (was ~${Math.round(before / 1000)}k tokens)`)
+            await notify(
+                `DCP fallback compacting context (was ~${Math.round(before / 1000)}k tokens)`,
+            )
         }
     } catch (e) {
         // A failed governor pass must NEVER break the user's turn.

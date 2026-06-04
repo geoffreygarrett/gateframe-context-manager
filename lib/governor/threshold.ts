@@ -27,16 +27,36 @@ export function evaluateGovernor(input: EvaluateInput): GovernorDecision {
     }
 
     if (!safePoint) {
-        return { action: "skip", reason: "not at a safe point (tool/edit/shell/reclaim in progress)", ...base }
+        return {
+            action: "skip",
+            reason: "not at a safe point (tool/edit/shell/reclaim in progress)",
+            ...base,
+        }
     }
     if (cooldownRemaining > 0) {
-        return { action: "skip", reason: `cooldown active (${cooldownRemaining} turns remaining)`, ...base }
+        return {
+            action: "skip",
+            reason: `cooldown active (${cooldownRemaining} turns remaining)`,
+            ...base,
+        }
     }
     if (measuredTokens < minActTokens) {
-        return { action: "skip", reason: `below minimum context to act (${measuredTokens} < ${minActTokens})`, ...base }
+        return {
+            action: "skip",
+            reason: `below minimum context to act (${measuredTokens} < ${minActTokens})`,
+            ...base,
+        }
     }
     if (measuredTokens < hardThresholdTokens) {
-        return { action: "skip", reason: `below hard threshold (${measuredTokens} < ${hardThresholdTokens})`, ...base }
+        return {
+            action: "skip",
+            reason: `below hard threshold (${measuredTokens} < ${hardThresholdTokens})`,
+            ...base,
+        }
     }
-    return { action: "act", reason: `above hard threshold (${measuredTokens} >= ${hardThresholdTokens})`, ...base }
+    return {
+        action: "act",
+        reason: `above hard threshold (${measuredTokens} >= ${hardThresholdTokens})`,
+        ...base,
+    }
 }
