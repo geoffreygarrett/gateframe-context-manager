@@ -1,0 +1,77 @@
+// lib/governor/types.ts
+
+/** A budget expressed as an absolute token count or a percentage of the max limit. */
+export type Budget = number | `${number}%`
+
+export interface FallbackConfig {
+    enabled: boolean
+    strategy: "compact"
+    hardThreshold: Budget
+    targetAfterCompact: Budget
+    minimumPreserveBudget: Budget
+    maxCompactionAttempts: number
+    cooldownTurns: number
+    minContextToAct: Budget
+    notify: boolean
+    debug: boolean
+    customCompactionPrompt: string | null
+    preserveTags: string[]
+}
+
+export interface WorkflowContract {
+    capturedAt: number
+    sessionId: string
+    objective: string
+    currentStep: string
+    activePlanOrSpecPath: string | null
+    activeFiles: string[]
+    recentlyModifiedFiles: string[]
+    gitStatusSummary: string
+    gitDiffSummary: string
+    commandsRun: string[]
+    validationResults: string
+    knownFailures: string[]
+    importantDecisions: string[]
+    constraints: string[]
+    openQuestions: string[]
+    nextIntendedAction: string
+    confidence: "high" | "medium" | "low"
+    source: "auto"
+}
+
+export type GovernorAction = "act" | "skip"
+
+export interface GovernorDecision {
+    action: GovernorAction
+    reason: string
+    measuredTokens: number
+    maxLimit: number
+    hardThresholdTokens: number
+    targetTokens: number
+    minPreserveTokens: number
+    minActTokens: number
+}
+
+export interface GovernorRuntimeState {
+    cooldownRemaining: number
+    lastReclaim:
+        | { at: number; beforeTokens: number; afterTokens: number; ok: boolean }
+        | null
+    lastContractPath: string | null
+    lastContinuityConfidence: "high" | "medium" | "low" | null
+    lastResumeValidationPassed: boolean | null
+    pendingCompaction: boolean
+    disabledReason: string | null
+}
+
+export function createGovernorRuntimeState(): GovernorRuntimeState {
+    return {
+        cooldownRemaining: 0,
+        lastReclaim: null,
+        lastContractPath: null,
+        lastContinuityConfidence: null,
+        lastResumeValidationPassed: null,
+        pendingCompaction: false,
+        disabledReason: null,
+    }
+}
