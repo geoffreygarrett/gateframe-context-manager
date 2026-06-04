@@ -1,10 +1,15 @@
 // tests/governor-contract.test.ts
 import { test } from "node:test"
 import assert from "node:assert/strict"
-import { mkdtempSync, readFileSync, existsSync } from "node:fs"
+import { execSync } from "node:child_process"
+import { mkdtempSync, readFileSync, existsSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { persistContract, renderContractMarkdown } from "../lib/governor/contract"
+import {
+    captureContract,
+    persistContract,
+    renderContractMarkdown,
+} from "../lib/governor/contract"
 import type { WorkflowContract } from "../lib/governor/types"
 
 function sampleContract(): WorkflowContract {
@@ -46,4 +51,37 @@ test("renderContractMarkdown includes objective, step, next action, failures sec
     assert.match(md, /writing contract module/)
     assert.match(md, /trigger compaction/)
     assert.match(md, /Known Failures/i)
+})
+
+test("captureContract uses conservative uncertainty markers when nothing is derived", () => {
+    const dir = mkdtempSync(join(tmpdir(), "gov-cap-"))
+    const c = captureContract({ sessionId: "ses_x", rootDir: dir, derived: {} })
+    // Spec: preserve uncertainty, never claim false completion.
+    assert.match(c.objective, /unknown/i)
+    assert.match(c.currentStep, /unknown/i)
+    assert.match(c.nextIntendedAction, /unknown — do not assume completion/i)
+    assert.equal(c.confidence, "low")
+    assert.equal(c.source, "auto")
+    assert.equal(c.sessionId, "ses_x")
+    // Non-git dir: git calls fail safely -> clean/no-diff sentinels.
+    assert.equal(c.gitStatusSummary, "(clean)")
+    assert.equal(c.gitDiffSummary, "(no diff)")
+    assert.deepEqual(c.recentlyModifiedFiles, [])
+})
+
+test("captureContract derives recentlyModifiedFiles from git status --porcelain", () => {
+    const dir = mkdtempSync(join(tmpdir(), "gov-git-"))
+    execSync("git init -q", { cwd: dir })
+    execSync("git config user.email t@t.t && git config user.name t", {
+        cwd: dir,
+    })
+    writeFileSync(join(dir, "a.txt"), "hello\n")
+    const c = captureContract({
+        sessionId: "ses_g",
+        rootDir: dir,
+        derived: { objective: "do the thing" },
+    })
+    assert.equal(c.objective, "do the thing")
+    assert.ok(c.recentlyModifiedFiles.includes("a.txt"))
+    assert.notEqual(c.gitStatusSummary, "(clean)")
 })

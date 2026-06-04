@@ -1,7 +1,8 @@
 // lib/governor/contract.ts
+import { execSync } from "node:child_process"
 import { mkdirSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
-import type { WorkflowContract } from "./types"
+import type { GovernorCaptureInput, WorkflowContract } from "./types"
 
 const DIR = join(".opencode", "dcp-governor")
 
@@ -58,6 +59,52 @@ export function renderContractMarkdown(c: WorkflowContract): string {
         c.nextIntendedAction || "(unknown)",
         ``,
     ].join("\n")
+}
+
+function safeGit(cmd: string, cwd: string): string {
+    try {
+        return execSync(cmd, {
+            cwd,
+            encoding: "utf8",
+            stdio: ["ignore", "pipe", "ignore"],
+        }).trim()
+    } catch {
+        return ""
+    }
+}
+
+export function captureContract(input: GovernorCaptureInput): WorkflowContract {
+    const { sessionId, rootDir, derived } = input
+    const gitStatus = safeGit("git status --porcelain", rootDir)
+    const gitDiffStat = safeGit("git diff --stat", rootDir)
+    return {
+        capturedAt: Date.now(),
+        sessionId,
+        objective:
+            derived.objective || "(unknown — verify before relying on summary)",
+        currentStep: derived.currentStep || "(unknown)",
+        activePlanOrSpecPath: derived.activePlanOrSpecPath ?? null,
+        activeFiles: derived.activeFiles ?? [],
+        recentlyModifiedFiles: gitStatus
+            ? gitStatus
+                  .split("\n")
+                  .map((l) => l.slice(3))
+                  .filter(Boolean)
+            : [],
+        gitStatusSummary: gitStatus || "(clean)",
+        gitDiffSummary: gitDiffStat || "(no diff)",
+        commandsRun: derived.commandsRun ?? [],
+        validationResults: derived.validationResults || "(unknown)",
+        knownFailures: derived.knownFailures ?? [],
+        importantDecisions: derived.importantDecisions ?? [],
+        constraints: derived.constraints ?? [],
+        openQuestions: derived.openQuestions ?? [],
+        nextIntendedAction:
+            derived.nextIntendedAction ||
+            "(unknown — do not assume completion)",
+        confidence: derived.confidence ?? "low",
+        source: "auto",
+    }
 }
 
 export function persistContract(

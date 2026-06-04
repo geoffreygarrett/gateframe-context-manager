@@ -64,6 +64,25 @@ export interface GovernorRuntimeState {
     disabledReason: string | null
 }
 
+export interface GovernorCaptureInput {
+    sessionId: string
+    rootDir: string
+    derived: Partial<{
+        objective: string
+        currentStep: string
+        activePlanOrSpecPath: string | null
+        activeFiles: string[]
+        commandsRun: string[]
+        validationResults: string
+        knownFailures: string[]
+        importantDecisions: string[]
+        constraints: string[]
+        openQuestions: string[]
+        nextIntendedAction: string
+        confidence: "high" | "medium" | "low"
+    }>
+}
+
 export function createGovernorRuntimeState(): GovernorRuntimeState {
     return {
         cooldownRemaining: 0,
