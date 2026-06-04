@@ -3,6 +3,7 @@ import { join, dirname } from "path"
 import { homedir } from "os"
 import { parse } from "jsonc-parser/lib/esm/main.js"
 import type { PluginInput } from "@opencode-ai/plugin"
+import type { FallbackConfig } from "./governor/types.ts"
 
 type Permission = "ask" | "allow" | "deny"
 type CompressMode = "range" | "message"
@@ -67,6 +68,7 @@ export interface PluginConfig {
     experimental: ExperimentalConfig
     protectedFilePatterns: string[]
     compress: CompressConfig
+    fallback: FallbackConfig
     strategies: {
         deduplication: Deduplication
         purgeErrors: PurgeErrors
@@ -126,6 +128,19 @@ export const VALID_CONFIG_KEYS = new Set([
     "compress.protectedTools",
     "compress.protectTags",
     "compress.protectUserMessages",
+    "fallback",
+    "fallback.enabled",
+    "fallback.strategy",
+    "fallback.hardThreshold",
+    "fallback.targetAfterCompact",
+    "fallback.minimumPreserveBudget",
+    "fallback.maxCompactionAttempts",
+    "fallback.cooldownTurns",
+    "fallback.minContextToAct",
+    "fallback.notify",
+    "fallback.debug",
+    "fallback.customCompactionPrompt",
+    "fallback.preserveTags",
     "strategies",
     "strategies.deduplication",
     "strategies.deduplication.enabled",
@@ -535,6 +550,136 @@ export function validateConfigTypes(config: Record<string, any>): ValidationErro
         }
     }
 
+    const fallback = config.fallback
+    if (fallback !== undefined) {
+        if (typeof fallback !== "object" || fallback === null || Array.isArray(fallback)) {
+            errors.push({
+                key: "fallback",
+                expected: "object",
+                actual: typeof fallback,
+            })
+        } else {
+            if (fallback.enabled !== undefined && typeof fallback.enabled !== "boolean") {
+                errors.push({
+                    key: "fallback.enabled",
+                    expected: "boolean",
+                    actual: typeof fallback.enabled,
+                })
+            }
+
+            if (fallback.notify !== undefined && typeof fallback.notify !== "boolean") {
+                errors.push({
+                    key: "fallback.notify",
+                    expected: "boolean",
+                    actual: typeof fallback.notify,
+                })
+            }
+
+            if (fallback.debug !== undefined && typeof fallback.debug !== "boolean") {
+                errors.push({
+                    key: "fallback.debug",
+                    expected: "boolean",
+                    actual: typeof fallback.debug,
+                })
+            }
+
+            if (fallback.strategy !== undefined && fallback.strategy !== "compact") {
+                errors.push({
+                    key: "fallback.strategy",
+                    expected: '"compact"',
+                    actual: JSON.stringify(fallback.strategy),
+                })
+            }
+
+            const validateBudgetValue = (key: string, value: unknown): void => {
+                const isValidNumber = typeof value === "number"
+                const isPercentString = typeof value === "string" && /^\d+(\.\d+)?%$/.test(value)
+
+                if (!isValidNumber && !isPercentString) {
+                    errors.push({
+                        key,
+                        expected: 'number | "${number}%"',
+                        actual: JSON.stringify(value),
+                    })
+                }
+            }
+
+            if (fallback.hardThreshold !== undefined) {
+                validateBudgetValue("fallback.hardThreshold", fallback.hardThreshold)
+            }
+
+            if (fallback.targetAfterCompact !== undefined) {
+                validateBudgetValue("fallback.targetAfterCompact", fallback.targetAfterCompact)
+            }
+
+            if (fallback.minimumPreserveBudget !== undefined) {
+                validateBudgetValue(
+                    "fallback.minimumPreserveBudget",
+                    fallback.minimumPreserveBudget,
+                )
+            }
+
+            if (fallback.minContextToAct !== undefined) {
+                validateBudgetValue("fallback.minContextToAct", fallback.minContextToAct)
+            }
+
+            const validateNonNegativeInteger = (key: string, value: unknown): void => {
+                if (value === undefined) {
+                    return
+                }
+                if (typeof value !== "number") {
+                    errors.push({
+                        key,
+                        expected: "number",
+                        actual: typeof value,
+                    })
+                    return
+                }
+                if (!Number.isInteger(value) || value < 0) {
+                    errors.push({
+                        key,
+                        expected: "non-negative integer (>= 0)",
+                        actual: `${value}`,
+                    })
+                }
+            }
+
+            validateNonNegativeInteger(
+                "fallback.maxCompactionAttempts",
+                fallback.maxCompactionAttempts,
+            )
+            validateNonNegativeInteger("fallback.cooldownTurns", fallback.cooldownTurns)
+
+            if (
+                fallback.customCompactionPrompt !== undefined &&
+                fallback.customCompactionPrompt !== null &&
+                typeof fallback.customCompactionPrompt !== "string"
+            ) {
+                errors.push({
+                    key: "fallback.customCompactionPrompt",
+                    expected: "string | null",
+                    actual: typeof fallback.customCompactionPrompt,
+                })
+            }
+
+            if (fallback.preserveTags !== undefined) {
+                if (!Array.isArray(fallback.preserveTags)) {
+                    errors.push({
+                        key: "fallback.preserveTags",
+                        expected: "string[]",
+                        actual: typeof fallback.preserveTags,
+                    })
+                } else if (!fallback.preserveTags.every((v: unknown) => typeof v === "string")) {
+                    errors.push({
+                        key: "fallback.preserveTags",
+                        expected: "string[]",
+                        actual: "non-string entries",
+                    })
+                }
+            }
+        }
+    }
+
     const strategies = config.strategies
     if (strategies) {
         if (
@@ -689,6 +834,20 @@ const defaultConfig: PluginConfig = {
         protectedTools: [...COMPRESS_DEFAULT_PROTECTED_TOOLS],
         protectTags: false,
         protectUserMessages: false,
+    },
+    fallback: {
+        enabled: true,
+        strategy: "compact",
+        hardThreshold: "85%",
+        targetAfterCompact: "55%",
+        minimumPreserveBudget: "25%",
+        maxCompactionAttempts: 1,
+        cooldownTurns: 4,
+        minContextToAct: "60%",
+        notify: true,
+        debug: false,
+        customCompactionPrompt: null,
+        preserveTags: ["spec", "plan"],
     },
     strategies: {
         deduplication: {
@@ -858,6 +1017,30 @@ function mergeCompress(
     }
 }
 
+function mergeFallback(
+    base: PluginConfig["fallback"],
+    override?: Partial<FallbackConfig>,
+): PluginConfig["fallback"] {
+    if (!override) {
+        return base
+    }
+
+    return {
+        enabled: override.enabled ?? base.enabled,
+        strategy: override.strategy ?? base.strategy,
+        hardThreshold: override.hardThreshold ?? base.hardThreshold,
+        targetAfterCompact: override.targetAfterCompact ?? base.targetAfterCompact,
+        minimumPreserveBudget: override.minimumPreserveBudget ?? base.minimumPreserveBudget,
+        maxCompactionAttempts: override.maxCompactionAttempts ?? base.maxCompactionAttempts,
+        cooldownTurns: override.cooldownTurns ?? base.cooldownTurns,
+        minContextToAct: override.minContextToAct ?? base.minContextToAct,
+        notify: override.notify ?? base.notify,
+        debug: override.debug ?? base.debug,
+        customCompactionPrompt: override.customCompactionPrompt ?? base.customCompactionPrompt,
+        preserveTags: override.preserveTags ?? base.preserveTags,
+    }
+}
+
 function mergeCommands(
     base: PluginConfig["commands"],
     override?: Partial<PluginConfig["commands"]>,
@@ -916,6 +1099,10 @@ function deepCloneConfig(config: PluginConfig): PluginConfig {
             modelMinLimits: { ...config.compress.modelMinLimits },
             protectedTools: [...config.compress.protectedTools],
         },
+        fallback: {
+            ...config.fallback,
+            preserveTags: [...config.fallback.preserveTags],
+        },
         strategies: {
             deduplication: {
                 ...config.strategies.deduplication,
@@ -947,6 +1134,7 @@ function mergeLayer(config: PluginConfig, data: Record<string, any>): PluginConf
             ...new Set([...config.protectedFilePatterns, ...(data.protectedFilePatterns ?? [])]),
         ],
         compress: mergeCompress(config.compress, data.compress as CompressOverride),
+        fallback: mergeFallback(config.fallback, data.fallback as Partial<FallbackConfig>),
         strategies: mergeStrategies(config.strategies, data.strategies as any),
     }
 }
