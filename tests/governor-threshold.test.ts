@@ -1,7 +1,7 @@
 import { test } from "node:test"
 import assert from "node:assert/strict"
-import { evaluateGovernor } from "../lib/governor/threshold.ts"
-import type { FallbackConfig } from "../lib/governor/types.ts"
+import { evaluateGovernor } from "../lib/governor/threshold"
+import type { FallbackConfig } from "../lib/governor/types"
 
 const baseConfig: FallbackConfig = {
     enabled: true,

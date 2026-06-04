@@ -189,7 +189,7 @@ git commit -m "feat(governor): add governor types"
 // tests/governor-parse.test.ts
 import { test } from "node:test"
 import assert from "node:assert/strict"
-import { parseBudget, resolveMaxLimit } from "../lib/governor/parse.ts"
+import { parseBudget, resolveMaxLimit } from "../lib/governor/parse"
 
 test("parseBudget: absolute number returns itself", () => {
     assert.equal(parseBudget(42000, 100000), 42000)
@@ -227,7 +227,7 @@ Expected: FAIL (module `../lib/governor/parse.ts` not found).
 
 ```typescript
 // lib/governor/parse.ts
-import type { Budget } from "./types.ts"
+import type { Budget } from "./types"
 
 export function parseBudget(value: Budget, limit: number): number {
     if (typeof value === "number") return value
@@ -274,8 +274,8 @@ git commit -m "feat(governor): add budget parsing with tests"
 // tests/governor-threshold.test.ts
 import { test } from "node:test"
 import assert from "node:assert/strict"
-import { evaluateGovernor } from "../lib/governor/threshold.ts"
-import type { FallbackConfig } from "../lib/governor/types.ts"
+import { evaluateGovernor } from "../lib/governor/threshold"
+import type { FallbackConfig } from "../lib/governor/types"
 
 const baseConfig: FallbackConfig = {
     enabled: true,
@@ -345,8 +345,8 @@ Expected: FAIL (module not found).
 
 ```typescript
 // lib/governor/threshold.ts
-import { parseBudget } from "./parse.ts"
-import type { FallbackConfig, GovernorDecision } from "./types.ts"
+import { parseBudget } from "./parse"
+import type { FallbackConfig, GovernorDecision } from "./types"
 
 export interface EvaluateInput {
     config: FallbackConfig
@@ -410,7 +410,7 @@ git commit -m "feat(governor): add threshold decision logic with tests"
 
 - [ ] **Step 1: Add the `fallback` field to `PluginConfig` and import `FallbackConfig`**
 
-At the top of `lib/config.ts`, add: `import type { FallbackConfig } from "./governor/types.ts"`. In the `PluginConfig` interface add: `fallback: FallbackConfig`.
+At the top of `lib/config.ts`, add: `import type { FallbackConfig } from "./governor/types"`. In the `PluginConfig` interface add: `fallback: FallbackConfig`.
 
 - [ ] **Step 2: Add `fallback` defaults to `defaultConfig`**
 
@@ -466,11 +466,11 @@ git commit -m "feat(governor): add fallback config namespace"
 
 - [ ] **Step 1: Add field to `SessionState`**
 
-In `lib/state/types.ts`, add import `import type { GovernorRuntimeState } from "../governor/types.ts"` and add field `governor: GovernorRuntimeState` to the `SessionState` interface.
+In `lib/state/types.ts`, add import `import type { GovernorRuntimeState } from "../governor/types"` and add field `governor: GovernorRuntimeState` to the `SessionState` interface.
 
 - [ ] **Step 2: Initialize in `createSessionState`**
 
-In `lib/state/state.ts`, import `createGovernorRuntimeState` from `../governor/types.ts` and set `governor: createGovernorRuntimeState()` in the returned object.
+In `lib/state/state.ts`, import `createGovernorRuntimeState` from `../governor/types` and set `governor: createGovernorRuntimeState()` in the returned object.
 
 - [ ] **Step 3: Typecheck**
 
@@ -501,8 +501,8 @@ import assert from "node:assert/strict"
 import { mkdtempSync, readFileSync, existsSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { persistContract, renderContractMarkdown } from "../lib/governor/contract.ts"
-import type { WorkflowContract } from "../lib/governor/types.ts"
+import { persistContract, renderContractMarkdown } from "../lib/governor/contract"
+import type { WorkflowContract } from "../lib/governor/types"
 
 function sampleContract(): WorkflowContract {
     return {
@@ -557,7 +557,7 @@ Expected: FAIL (module not found).
 // lib/governor/contract.ts
 import { mkdirSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
-import type { WorkflowContract } from "./types.ts"
+import type { WorkflowContract } from "./types"
 
 const DIR = join(".opencode", "dcp-governor")
 
@@ -656,8 +656,8 @@ git commit -m "feat(governor): add contract persistence with tests"
 // tests/governor-resume.test.ts
 import { test } from "node:test"
 import assert from "node:assert/strict"
-import { validateResume } from "../lib/governor/resume.ts"
-import type { WorkflowContract } from "../lib/governor/types.ts"
+import { validateResume } from "../lib/governor/resume"
+import type { WorkflowContract } from "../lib/governor/types"
 
 function contract(): WorkflowContract {
     return {
@@ -696,7 +696,7 @@ Expected: FAIL (module not found).
 
 ```typescript
 // lib/governor/resume.ts
-import type { WorkflowContract } from "./types.ts"
+import type { WorkflowContract } from "./types"
 
 export interface ResumeValidation {
     passed: boolean
@@ -766,7 +766,7 @@ git commit -m "feat(governor): add resume validation with tests"
 ```typescript
 // append to lib/governor/contract.ts
 import { execSync } from "node:child_process"
-import type { GovernorCaptureInput } from "./types.ts"
+import type { GovernorCaptureInput } from "./types"
 
 function safeGit(cmd: string, cwd: string): string {
     try {
@@ -853,19 +853,19 @@ git commit -m "feat(governor): add contract auto-capture from git + derived sign
 
 ```typescript
 // lib/governor/index.ts
-import type { WithParts, SessionState } from "../state/types.ts"
-import type { PluginConfig } from "../config.ts"
-import { countAllMessageTokens, getCurrentTokenUsage, getCurrentParams } from "../token-utils.ts"
-import { resolveMaxLimit } from "./parse.ts"
-import { evaluateGovernor } from "./threshold.ts"
-import { captureContract, persistContract } from "./contract.ts"
-import { validateResume } from "./resume.ts"
+import type { WithParts, SessionState } from "../state/types"
+import type { PluginConfig } from "../config"
+import { countAllMessageTokens, getCurrentTokenUsage, getCurrentParams } from "../token-utils"
+import { resolveMaxLimit } from "./parse"
+import { evaluateGovernor } from "./threshold"
+import { captureContract, persistContract } from "./contract"
+import { validateResume } from "./resume"
 
-export * from "./types.ts"
-export { parseBudget, resolveMaxLimit } from "./parse.ts"
-export { evaluateGovernor } from "./threshold.ts"
-export { validateResume } from "./resume.ts"
-export { captureContract, persistContract, renderContractMarkdown } from "./contract.ts"
+export * from "./types"
+export { parseBudget, resolveMaxLimit } from "./parse"
+export { evaluateGovernor } from "./threshold"
+export { validateResume } from "./resume"
+export { captureContract, persistContract, renderContractMarkdown } from "./contract"
 
 export interface RunGovernorCtx {
     client: any
@@ -1021,7 +1021,7 @@ if (state.sessionId) {
 }
 ```
 
-Import `runGovernor` at the top of `lib/hooks.ts`: `import { runGovernor, measureRenderedTokens } from "./governor/index.ts"`. Ensure `directory`/`client` are available in this handler's closure (they come from the plugin `ctx`; thread them through `createChatMessageTransformHandler`'s factory arguments if not already present — check the existing factory signature and add `directory` if missing).
+Import `runGovernor` at the top of `lib/hooks.ts`: `import { runGovernor, measureRenderedTokens } from "./governor/index"`. Ensure `directory`/`client` are available in this handler's closure (they come from the plugin `ctx`; thread them through `createChatMessageTransformHandler`'s factory arguments if not already present — check the existing factory signature and add `directory` if missing).
 
 - [ ] **Step 2: Add post-compaction reconciliation at the START of the handler**
 
@@ -1124,7 +1124,7 @@ experimental: {
 },
 ```
 
-Import at top of `index.ts`: `import { readFileSync } from "node:fs"` and `import { renderContractMarkdown } from "./lib/governor/index.ts"`. Merge this `experimental.session` block into the EXISTING `experimental` object rather than overwriting it (the handler already returns `experimental.chat.*` and `experimental.text.complete`).
+Import at top of `index.ts`: `import { readFileSync } from "node:fs"` and `import { renderContractMarkdown } from "./lib/governor/index"`. Merge this `experimental.session` block into the EXISTING `experimental` object rather than overwriting it (the handler already returns `experimental.chat.*` and `experimental.text.complete`).
 
 - [ ] **Step 2: Typecheck**
 
@@ -1153,7 +1153,7 @@ git commit -m "feat(governor): inject workflow contract into compaction prompt"
 // lib/commands/fallback.ts
 import { readFileSync, existsSync } from "node:fs"
 import { join } from "node:path"
-import { resolveMaxLimit, parseBudget } from "../governor/index.ts"
+import { resolveMaxLimit, parseBudget } from "../governor/index"
 
 interface CommandCtx {
     client: any
@@ -1211,7 +1211,7 @@ export async function handleFallbackResumeCommand(ctx: CommandCtx): Promise<neve
 
 - [ ] **Step 2: Export from barrel**
 
-In `lib/commands/index.ts`, add: `export { handleFallbackStatsCommand, handleFallbackResumeCommand } from "./fallback.ts"`.
+In `lib/commands/index.ts`, add: `export { handleFallbackStatsCommand, handleFallbackResumeCommand } from "./fallback"`.
 
 - [ ] **Step 3: Add `fallback` branch in `createCommandExecuteHandler`**
 

@@ -1,5 +1,5 @@
-import { parseBudget } from "./parse.ts"
-import type { FallbackConfig, GovernorDecision } from "./types.ts"
+import { parseBudget } from "./parse"
+import type { FallbackConfig, GovernorDecision } from "./types"
 
 export interface EvaluateInput {
     config: FallbackConfig

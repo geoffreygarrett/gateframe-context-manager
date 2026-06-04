@@ -1,7 +1,7 @@
 // tests/governor-parse.test.ts
 import { test } from "node:test"
 import assert from "node:assert/strict"
-import { parseBudget, resolveMaxLimit } from "../lib/governor/parse.ts"
+import { parseBudget, resolveMaxLimit } from "../lib/governor/parse"
 
 test("parseBudget: absolute number returns itself", () => {
     assert.equal(parseBudget(42000, 100000), 42000)

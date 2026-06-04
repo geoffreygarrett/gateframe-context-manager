@@ -1,5 +1,5 @@
 // lib/governor/parse.ts
-import type { Budget } from "./types.ts"
+import type { Budget } from "./types"
 
 export function parseBudget(value: Budget, limit: number): number {
     if (typeof value === "number") return value

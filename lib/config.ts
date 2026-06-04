@@ -3,7 +3,7 @@ import { join, dirname } from "path"
 import { homedir } from "os"
 import { parse } from "jsonc-parser/lib/esm/main.js"
 import type { PluginInput } from "@opencode-ai/plugin"
-import type { FallbackConfig } from "./governor/types.ts"
+import type { FallbackConfig } from "./governor/types"
 
 type Permission = "ask" | "allow" | "deny"
 type CompressMode = "range" | "message"
