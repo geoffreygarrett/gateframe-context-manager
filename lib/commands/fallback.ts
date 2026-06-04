@@ -40,6 +40,9 @@ export async function handleFallbackStatsCommand(ctx: FallbackCommandContext): P
         maxLimit
             ? `  minimumPreserveBudget: ${parseBudget(fb.minimumPreserveBudget, maxLimit)} (${fb.minimumPreserveBudget})`
             : "",
+        maxLimit
+            ? `  minContextToAct: ${parseBudget(fb.minContextToAct, maxLimit)} (${fb.minContextToAct})`
+            : `  minContextToAct: ${fb.minContextToAct}`,
         `  cooldownRemaining: ${g.cooldownRemaining}`,
         `  pendingCompaction: ${g.pendingCompaction}`,
         `  disabledReason: ${g.disabledReason ?? "(none)"}`,

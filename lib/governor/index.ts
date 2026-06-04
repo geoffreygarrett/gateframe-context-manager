@@ -51,6 +51,7 @@ export function measureRenderedTokens(state: SessionState, messages: WithParts[]
 export async function runGovernor(ctx: RunGovernorCtx): Promise<void> {
     const { client, config, state, logger, messages, rootDir, notify } = ctx
     const fb = config.fallback
+    let measuredTokens = 0
     try {
         if (!fb.enabled || state.isSubAgent) return
         if (state.governor.pendingCompaction) return
@@ -65,7 +66,7 @@ export async function runGovernor(ctx: RunGovernorCtx): Promise<void> {
             return
         }
 
-        const measuredTokens = measureRenderedTokens(state, messages)
+        measuredTokens = measureRenderedTokens(state, messages)
         const decision = evaluateGovernor({
             config: fb,
             maxLimit,
@@ -126,6 +127,16 @@ export async function runGovernor(ctx: RunGovernorCtx): Promise<void> {
     } catch (e) {
         // A failed governor pass must NEVER break the user's turn.
         logger.error("[governor] unexpected error (ignored)", e)
+        // Record the failed attempt so `/dcp fallback stats` reflects it.
+        // Cooldown stays armed to avoid tight retry loops on a failing provider.
+        if (state.governor.pendingCompaction) {
+            state.governor.lastReclaim = {
+                at: Date.now(),
+                beforeTokens: measuredTokens,
+                afterTokens: -1,
+                ok: false,
+            }
+        }
         state.governor.pendingCompaction = false
     }
 }

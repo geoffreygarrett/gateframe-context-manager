@@ -2,7 +2,13 @@ import { readFileSync } from "node:fs"
 import type { SessionState, WithParts } from "./state"
 import type { Logger } from "./logger"
 import type { PluginConfig } from "./config"
-import { runGovernor, measureRenderedTokens, validateResume } from "./governor/index"
+import {
+    runGovernor,
+    measureRenderedTokens,
+    validateResume,
+    resolveMaxLimit,
+    parseBudget,
+} from "./governor/index"
 import { assignMessageRefs } from "./message-ids"
 import {
     buildPriorityMap,
@@ -131,10 +137,10 @@ export function createChatMessageTransformHandler(
         await checkSession(client, state, logger, output.messages, config.manualMode.enabled)
 
         if (state.governor.pendingCompaction && state.sessionId) {
-            const after = measureRenderedTokens(state, output.messages)
-            if (state.governor.lastReclaim) state.governor.lastReclaim.afterTokens = after
-            const summaryText = output.messages.map((m) => extractMessageText(m)).join("\n")
             try {
+                const after = measureRenderedTokens(state, output.messages)
+                if (state.governor.lastReclaim) state.governor.lastReclaim.afterTokens = after
+                const summaryText = output.messages.map((m) => extractMessageText(m)).join("\n")
                 if (state.governor.lastContractPath) {
                     const contract = JSON.parse(
                         readFileSync(state.governor.lastContractPath, "utf8"),
@@ -143,32 +149,58 @@ export function createChatMessageTransformHandler(
                     state.governor.lastResumeValidationPassed = result.passed
                     state.governor.lastContinuityConfidence = result.confidence
                     if (!result.passed && config.fallback.notify) {
+                        try {
+                            await client.tui.showToast({
+                                body: {
+                                    message:
+                                        "DCP fallback: workflow continuity confidence is low. Run /dcp fallback resume to inspect.",
+                                    variant: "warning",
+                                },
+                            })
+                        } catch {
+                            /* toast failure is non-fatal */
+                        }
+                    }
+                }
+
+                const before = state.governor.lastReclaim?.beforeTokens ?? 0
+                if (config.fallback.notify) {
+                    try {
                         await client.tui.showToast({
                             body: {
-                                message:
-                                    "DCP fallback: workflow continuity confidence is low. Run /dcp fallback resume to inspect.",
-                                variant: "warning",
+                                message: `DCP fallback compacted context: ${Math.round(before / 1000)}k -> ${Math.round(after / 1000)}k`,
+                                variant: "info",
                             },
                         })
+                    } catch {
+                        /* toast failure is non-fatal */
+                    }
+                }
+
+                // Target-based rule: if compaction left us still above the hard
+                // threshold, warn and continue safely (no repeated compaction).
+                const maxLimit = resolveMaxLimit(config)
+                if (maxLimit !== null) {
+                    const hardThresholdTokens = parseBudget(config.fallback.hardThreshold, maxLimit)
+                    if (after >= hardThresholdTokens && config.fallback.notify) {
+                        try {
+                            await client.tui.showToast({
+                                body: {
+                                    message:
+                                        "DCP fallback compacted but context is still above the hard threshold; continuing safely.",
+                                    variant: "warning",
+                                },
+                            })
+                        } catch {
+                            /* toast failure is non-fatal */
+                        }
                     }
                 }
             } catch (e) {
-                logger.error("[governor] resume validation failed", e)
+                logger.error("[governor] post-compaction reconciliation failed", e)
+            } finally {
+                state.governor.pendingCompaction = false
             }
-            const before = state.governor.lastReclaim?.beforeTokens ?? 0
-            if (config.fallback.notify) {
-                try {
-                    await client.tui.showToast({
-                        body: {
-                            message: `DCP fallback compacted context: ${Math.round(before / 1000)}k -> ${Math.round(after / 1000)}k`,
-                            variant: "info",
-                        },
-                    })
-                } catch {
-                    /* toast failure is non-fatal */
-                }
-            }
-            state.governor.pendingCompaction = false
         }
 
         syncCompressPermissionState(state, config, hostPermissions, output.messages)
