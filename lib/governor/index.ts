@@ -16,7 +16,7 @@ export interface RunGovernorCtx {
     client: any
     config: PluginConfig
     state: SessionState
-    logger: { info: (m: string) => void; error: (m: string, e?: unknown) => void }
+    logger: { info: (m: string) => void; error: (m: string, e?: unknown) => void; debug: (m: string) => void }
     messages: WithParts[]
     rootDir: string
     notify: (message: string) => Promise<void> | void
