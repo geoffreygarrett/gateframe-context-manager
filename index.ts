@@ -1,5 +1,7 @@
 import type { Plugin } from "@opencode-ai/plugin"
+import { readFileSync } from "node:fs"
 import { getConfig } from "./lib/config"
+import { renderContractMarkdown } from "./lib/governor/index"
 import { createCompressMessageTool, createCompressRangeTool } from "./lib/compress"
 import {
     compressDisabledByOpencode,
@@ -70,6 +72,34 @@ const server: Plugin = (async (ctx) => {
             ctx.directory,
         ) as any,
         "experimental.text.complete": createTextCompleteHandler(),
+        "experimental.session.compacting": async (
+            input: { sessionID: string },
+            output: { context: string[]; prompt?: string },
+        ) => {
+            try {
+                if (!config.fallback.enabled) return
+                const contractPath = state.governor.lastContractPath
+                if (!contractPath) return
+                const contract = JSON.parse(readFileSync(contractPath, "utf8"))
+                const md = renderContractMarkdown(contract)
+                const instructions = [
+                    "You are compacting an in-progress engineering session.",
+                    "PRESERVE: objective, current step, active and recently-modified files, important decisions, constraints, validation/test results, known failures, and the next intended action.",
+                    "DO NOT: invent completed work, hide uncertainty, drop constraints, omit failing tests, or summarize away the next action.",
+                    "Prioritize correctness and continuity over token reduction.",
+                    "",
+                    "Workflow Continuation Contract:",
+                    md,
+                ].join("\n")
+                if (config.fallback.customCompactionPrompt) {
+                    output.prompt = config.fallback.customCompactionPrompt + "\n\n" + instructions
+                } else {
+                    output.context.push(instructions)
+                }
+            } catch (e) {
+                logger.error("[governor] compacting hook failed (using default prompt)", e)
+            }
+        },
         "command.execute.before": createCommandExecuteHandler(
             ctx.client,
             state,
