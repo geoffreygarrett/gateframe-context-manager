@@ -1,5 +1,6 @@
 export { handleContextCommand } from "./context"
 export { handleDecompressCommand } from "./decompress"
+export { handleFallbackStatsCommand, handleFallbackResumeCommand } from "./fallback"
 export { handleHelpCommand } from "./help"
 export {
     applyPendingManualTrigger,

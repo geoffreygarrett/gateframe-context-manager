@@ -24,6 +24,8 @@ const BASE_COMMANDS: [string, string][] = [
     ["/dcp stats", "Show DCP pruning statistics"],
     ["/dcp sweep [n]", "Prune tools since last user message, or last n tools"],
     ["/dcp manual [on|off]", "Toggle manual mode or set explicit state"],
+    ["/dcp fallback stats", "Show Context Governor config and runtime state"],
+    ["/dcp fallback resume", "Print the saved Workflow Continuation Contract"],
 ]
 
 const TOOL_COMMANDS: Record<string, [string, string]> = {

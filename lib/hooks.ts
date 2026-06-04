@@ -29,6 +29,8 @@ import {
     applyPendingManualTrigger,
     handleContextCommand,
     handleDecompressCommand,
+    handleFallbackResumeCommand,
+    handleFallbackStatsCommand,
     handleHelpCommand,
     handleManualToggleCommand,
     handleManualTriggerCommand,
@@ -286,6 +288,15 @@ export function createCommandExecuteHandler(
             if (subcommand === "stats") {
                 await handleStatsCommand(commandCtx)
                 throw new Error("__DCP_STATS_HANDLED__")
+            }
+
+            if (subcommand === "fallback") {
+                if (subArgs[0]?.toLowerCase() === "resume") {
+                    await handleFallbackResumeCommand(commandCtx)
+                    throw new Error("__DCP_FALLBACK_RESUME_HANDLED__")
+                }
+                await handleFallbackStatsCommand(commandCtx)
+                throw new Error("__DCP_FALLBACK_STATS_HANDLED__")
             }
 
             if (subcommand === "sweep") {

@@ -1,0 +1,81 @@
+/**
+ * DCP Fallback (Context Governor) command handlers.
+ * `/dcp fallback stats`  - show governor configuration and runtime state.
+ * `/dcp fallback resume` - print the saved Workflow Continuation Contract.
+ */
+
+import { readFileSync, existsSync } from "node:fs"
+import { join } from "node:path"
+import type { Logger } from "../logger"
+import type { PluginConfig } from "../config"
+import type { SessionState, WithParts } from "../state"
+import { resolveMaxLimit, parseBudget } from "../governor/index"
+
+export interface FallbackCommandContext {
+    client: any
+    state: SessionState
+    config: PluginConfig
+    logger: Logger
+    sessionId: string
+    messages: WithParts[]
+}
+
+export async function handleFallbackStatsCommand(ctx: FallbackCommandContext): Promise<void> {
+    const { state, config, client, logger } = ctx
+    const fb = config.fallback
+    const maxLimit = resolveMaxLimit(config)
+    const g = state.governor
+
+    const lines = [
+        "DCP Fallback (Context Governor) Stats",
+        `  enabled: ${fb.enabled}`,
+        `  strategy: ${fb.strategy}`,
+        `  resolved max limit: ${maxLimit ?? "UNRESOLVABLE (disabled)"}`,
+        maxLimit
+            ? `  hardThreshold: ${parseBudget(fb.hardThreshold, maxLimit)} (${fb.hardThreshold})`
+            : "",
+        maxLimit
+            ? `  targetAfterCompact: ${parseBudget(fb.targetAfterCompact, maxLimit)} (${fb.targetAfterCompact})`
+            : "",
+        maxLimit
+            ? `  minimumPreserveBudget: ${parseBudget(fb.minimumPreserveBudget, maxLimit)} (${fb.minimumPreserveBudget})`
+            : "",
+        `  cooldownRemaining: ${g.cooldownRemaining}`,
+        `  pendingCompaction: ${g.pendingCompaction}`,
+        `  disabledReason: ${g.disabledReason ?? "(none)"}`,
+        `  lastReclaim: ${
+            g.lastReclaim
+                ? `${Math.round(g.lastReclaim.beforeTokens / 1000)}k -> ${
+                      g.lastReclaim.afterTokens < 0
+                          ? "pending"
+                          : Math.round(g.lastReclaim.afterTokens / 1000) + "k"
+                  } (ok=${g.lastReclaim.ok})`
+                : "(none)"
+        }`,
+        `  lastContinuityConfidence: ${g.lastContinuityConfidence ?? "(n/a)"}`,
+        `  lastResumeValidationPassed: ${g.lastResumeValidationPassed ?? "(n/a)"}`,
+        `  lastContractPath: ${g.lastContractPath ?? "(none)"}`,
+    ].filter(Boolean)
+
+    await client.tui.showToast({ body: { message: lines.join("\n"), variant: "info" } })
+    logger.info("Fallback stats command executed")
+}
+
+export async function handleFallbackResumeCommand(ctx: FallbackCommandContext): Promise<void> {
+    const { state, client, logger } = ctx
+    const g = state.governor
+
+    let message: string
+    if (g.lastContractPath && existsSync(g.lastContractPath)) {
+        const mdPath = join(g.lastContractPath, "..", "workflow-state.md")
+        message = existsSync(mdPath)
+            ? readFileSync(mdPath, "utf8")
+            : readFileSync(g.lastContractPath, "utf8")
+    } else {
+        message =
+            "No saved workflow contract found. The governor has not compacted this session yet."
+    }
+
+    await client.tui.showToast({ body: { message, variant: "info" } })
+    logger.info("Fallback resume command executed")
+}
