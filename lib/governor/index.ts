@@ -1,0 +1,120 @@
+// lib/governor/index.ts
+import type { WithParts, SessionState } from "../state/types"
+import type { PluginConfig } from "../config"
+import { countAllMessageTokens, getCurrentTokenUsage, getCurrentParams } from "../token-utils"
+import { resolveMaxLimit } from "./parse"
+import { evaluateGovernor } from "./threshold"
+import { captureContract, persistContract } from "./contract"
+
+export * from "./types"
+export { parseBudget, resolveMaxLimit } from "./parse"
+export { evaluateGovernor } from "./threshold"
+export { validateResume } from "./resume"
+export { captureContract, persistContract, renderContractMarkdown } from "./contract"
+
+export interface RunGovernorCtx {
+    client: any
+    config: PluginConfig
+    state: SessionState
+    logger: { info: (m: string) => void; error: (m: string, e?: unknown) => void }
+    messages: WithParts[]
+    rootDir: string
+    notify: (message: string) => Promise<void> | void
+}
+
+/**
+ * A safe point means no tool/edit/shell is currently running and no reclaim is pending.
+ * Spec "Safe-Point Requirements": do not compact while a tool call/edit/shell is running
+ * or while another reclaim is in progress.
+ */
+export function isSafePoint(state: SessionState): boolean {
+    if (state.governor.pendingCompaction) return false
+    for (const entry of state.toolParameters.values()) {
+        if (entry.status === "running" || entry.status === "pending") return false
+    }
+    return true
+}
+
+/** Measure the rendered post-DCP context size in tokens. */
+export function measureRenderedTokens(state: SessionState, messages: WithParts[]): number {
+    const provider = getCurrentTokenUsage(state, messages)
+    if (provider > 0) return provider
+    let sum = state.systemPromptTokens ?? 0
+    for (const m of messages) sum += countAllMessageTokens(m)
+    return sum
+}
+
+export async function runGovernor(ctx: RunGovernorCtx): Promise<void> {
+    const { client, config, state, logger, messages, rootDir, notify } = ctx
+    const fb = config.fallback
+    try {
+        if (!fb.enabled || state.isSubAgent) return
+        if (state.governor.pendingCompaction) return
+
+        const maxLimit = resolveMaxLimit(config)
+        if (maxLimit === null) {
+            if (!state.governor.disabledReason) {
+                state.governor.disabledReason =
+                    "compress.maxContextLimit is not an absolute number; governor disabled"
+                await notify(`DCP governor disabled: ${state.governor.disabledReason}`)
+            }
+            return
+        }
+
+        const measuredTokens = measureRenderedTokens(state, messages)
+        const decision = evaluateGovernor({
+            config: fb,
+            maxLimit,
+            measuredTokens,
+            cooldownRemaining: state.governor.cooldownRemaining,
+            safePoint: isSafePoint(state),
+        })
+
+        if (state.governor.cooldownRemaining > 0) state.governor.cooldownRemaining--
+
+        if (decision.action === "skip") {
+            if (fb.debug) logger.info(`[governor] skip: ${decision.reason}`)
+            return
+        }
+
+        // Capture contract BEFORE compaction. If capture fails, do NOT compact.
+        let contractPaths
+        try {
+            const contract = captureContract({
+                sessionId: state.sessionId ?? "unknown",
+                rootDir,
+                derived: {}, // v1: conservative defaults; future work enriches this
+            })
+            contractPaths = persistContract(rootDir, contract)
+            state.governor.lastContractPath = contractPaths.jsonPath
+        } catch (e) {
+            logger.error("[governor] contract capture failed; skipping compaction", e)
+            return
+        }
+
+        const params = getCurrentParams(state, messages, logger as any)
+        if (!params?.providerId || !params?.modelId || !state.sessionId) {
+            logger.error("[governor] missing provider/model/session; skipping compaction")
+            return
+        }
+
+        // Mark pending so we don't re-trigger; arm cooldown.
+        state.governor.pendingCompaction = true
+        state.governor.cooldownRemaining = fb.cooldownTurns
+
+        const before = measuredTokens
+        await client.session.summarize({
+            path: { id: state.sessionId },
+            body: { providerID: params.providerId, modelID: params.modelId },
+        })
+
+        state.governor.lastReclaim = { at: Date.now(), beforeTokens: before, afterTokens: -1, ok: true }
+        if (fb.notify) {
+            await notify(`DCP fallback compacting context (was ~${Math.round(before / 1000)}k tokens)`)
+        }
+    } catch (e) {
+        // A failed governor pass must NEVER break the user's turn.
+        logger.error("[governor] unexpected error (ignored)", e)
+        state.governor.pendingCompaction = false
+    }
+}
