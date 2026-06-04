@@ -13,6 +13,7 @@ import {
     collectTurnNudgeAnchors,
 } from "./utils"
 import { getLastUserMessage } from "../messages/query"
+import { createGovernorRuntimeState } from "../governor/types"
 
 export const checkSession = async (
     client: any,
@@ -98,6 +99,7 @@ export function createSessionState(): SessionState {
         currentTurn: 0,
         modelContextLimit: undefined,
         systemPromptTokens: undefined,
+        governor: createGovernorRuntimeState(),
     }
 }
 
@@ -132,6 +134,7 @@ export function resetSessionState(state: SessionState): void {
     state.currentTurn = 0
     state.modelContextLimit = undefined
     state.systemPromptTokens = undefined
+    state.governor = createGovernorRuntimeState()
 }
 
 export async function ensureSessionInitialized(

@@ -1,4 +1,5 @@
 import type { CompressionTimingState } from "../compress/timing"
+import type { GovernorRuntimeState } from "../governor/types"
 import { Message, Part } from "@opencode-ai/sdk/v2"
 
 export interface WithParts {
@@ -108,4 +109,5 @@ export interface SessionState {
     currentTurn: number
     modelContextLimit: number | undefined
     systemPromptTokens: number | undefined
+    governor: GovernorRuntimeState
 }
