@@ -1,6 +1,8 @@
+import { readFileSync } from "node:fs"
 import type { SessionState, WithParts } from "./state"
 import type { Logger } from "./logger"
 import type { PluginConfig } from "./config"
+import { runGovernor, measureRenderedTokens, validateResume } from "./governor/index"
 import { assignMessageRefs } from "./message-ids"
 import {
     buildPriorityMap,
@@ -96,6 +98,15 @@ export function createSystemPromptHandler(
     }
 }
 
+function extractMessageText(msg: WithParts): string {
+    const parts = Array.isArray(msg.parts) ? msg.parts : []
+    const texts: string[] = []
+    for (const part of parts) {
+        if (part.type === "text") texts.push(part.text)
+    }
+    return texts.join("\n")
+}
+
 export function createChatMessageTransformHandler(
     client: any,
     state: SessionState,
@@ -103,6 +114,7 @@ export function createChatMessageTransformHandler(
     config: PluginConfig,
     prompts: PromptStore,
     hostPermissions: HostPermissionSnapshot,
+    directory: string,
 ) {
     return async (input: {}, output: { messages: WithParts[] }) => {
         const receivedMessages = Array.isArray(output.messages) ? output.messages.length : 0
@@ -115,6 +127,43 @@ export function createChatMessageTransformHandler(
         }
 
         await checkSession(client, state, logger, output.messages, config.manualMode.enabled)
+
+        if (state.governor.pendingCompaction && state.sessionId) {
+            const after = measureRenderedTokens(state, output.messages)
+            if (state.governor.lastReclaim) state.governor.lastReclaim.afterTokens = after
+            const summaryText = output.messages.map((m) => extractMessageText(m)).join("\n")
+            try {
+                if (state.governor.lastContractPath) {
+                    const contract = JSON.parse(
+                        readFileSync(state.governor.lastContractPath, "utf8"),
+                    )
+                    const result = validateResume(contract, summaryText)
+                    state.governor.lastResumeValidationPassed = result.passed
+                    state.governor.lastContinuityConfidence = result.confidence
+                    if (!result.passed && config.fallback.notify) {
+                        await client.tui.showToast({
+                            body: {
+                                message:
+                                    "DCP fallback: workflow continuity confidence is low. Run /dcp fallback resume to inspect.",
+                                variant: "warning",
+                            },
+                        })
+                    }
+                }
+            } catch (e) {
+                logger.error("[governor] resume validation failed", e)
+            }
+            const before = state.governor.lastReclaim?.beforeTokens ?? 0
+            if (config.fallback.notify) {
+                await client.tui.showToast({
+                    body: {
+                        message: `DCP fallback compacted context: ${Math.round(before / 1000)}k -> ${Math.round(after / 1000)}k`,
+                        variant: "info",
+                    },
+                })
+            }
+            state.governor.pendingCompaction = false
+        }
 
         syncCompressPermissionState(state, config, hostPermissions, output.messages)
 
@@ -152,6 +201,24 @@ export function createChatMessageTransformHandler(
 
         if (state.sessionId) {
             await logger.saveContext(state.sessionId, output.messages)
+        }
+
+        if (state.sessionId) {
+            await runGovernor({
+                client,
+                config,
+                state,
+                logger,
+                messages: output.messages,
+                rootDir: directory,
+                notify: async (message: string) => {
+                    try {
+                        await client.tui.showToast({ body: { message, variant: "info" } })
+                    } catch {
+                        /* toast failure is non-fatal */
+                    }
+                },
+            })
         }
     }
 }
