@@ -155,12 +155,16 @@ export function createChatMessageTransformHandler(
             }
             const before = state.governor.lastReclaim?.beforeTokens ?? 0
             if (config.fallback.notify) {
-                await client.tui.showToast({
-                    body: {
-                        message: `DCP fallback compacted context: ${Math.round(before / 1000)}k -> ${Math.round(after / 1000)}k`,
-                        variant: "info",
-                    },
-                })
+                try {
+                    await client.tui.showToast({
+                        body: {
+                            message: `DCP fallback compacted context: ${Math.round(before / 1000)}k -> ${Math.round(after / 1000)}k`,
+                            variant: "info",
+                        },
+                    })
+                } catch {
+                    /* toast failure is non-fatal */
+                }
             }
             state.governor.pendingCompaction = false
         }
