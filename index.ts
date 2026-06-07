@@ -96,12 +96,13 @@ const server: Plugin = (async (ctx) => {
                 logger.error("[governor] compacting hook failed (using default prompt)", e)
             }
         },
-        // opencode's native post-compaction auto-continue (v1.16.2+) IS the
-        // desired "continue after compaction" behavior, so we deliberately do
-        // NOT suppress it. Workflow context is carried forward via the
-        // contract injected into the compaction prompt above. This hook is only
-        // registered if suppression is ever wanted (currently never); the hook
-        // type does not exist in older SDKs, so it is registered via a cast.
+        // When this plugin will itself dispatch the post-compaction resume
+        // (fallback.enabled && fallback.autoResume), suppress opencode's native
+        // auto-continue so the session is resumed exactly once, via the plugin's
+        // authoritative path carrying the full Workflow Continuation Contract.
+        // If autoResume is off (or fallback disabled), the hook is NOT registered,
+        // leaving native auto-continue ON so the session is never stranded. The
+        // hook type does not exist in older SDKs, so it is registered via a cast.
         ...((shouldSuppressNativeAutocontinue(config) && {
             "experimental.compaction.autocontinue": async (
                 _input: unknown,
