@@ -9,6 +9,8 @@ import {
     resolveMaxLimit,
     parseBudget,
 } from "./governor/index"
+import { dispatchResume } from "./governor/resume-dispatch"
+import { getCurrentParams } from "./token-utils"
 import { assignMessageRefs } from "./message-ids"
 import {
     buildPriorityMap,
@@ -136,6 +138,14 @@ export function createChatMessageTransformHandler(
 
         await checkSession(client, state, logger, output.messages, config.manualMode.enabled)
 
+        const currentParams = getCurrentParams(state, output.messages, logger)
+        if (currentParams.providerId && currentParams.modelId) {
+            state.governor.lastDispatchParams = {
+                providerId: currentParams.providerId,
+                modelId: currentParams.modelId,
+            }
+        }
+
         if (state.governor.pendingCompaction && state.sessionId) {
             try {
                 const after = measureRenderedTokens(state, output.messages)
@@ -161,6 +171,20 @@ export function createChatMessageTransformHandler(
                             /* toast failure is non-fatal */
                         }
                     }
+
+                    // Auto-resume: after an emergency compact, dispatch a real
+                    // continue turn carrying the workflow contract so the model
+                    // resumes the in-progress work. Fires regardless of the
+                    // validation result; guarded against re-dispatch loops.
+                    const params = getCurrentParams(state, output.messages, logger)
+                    dispatchResume({
+                        client,
+                        state,
+                        logger,
+                        config,
+                        contract,
+                        params,
+                    })
                 }
 
                 const before = state.governor.lastReclaim?.beforeTokens ?? 0
