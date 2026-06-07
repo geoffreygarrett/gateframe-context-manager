@@ -1,8 +1,8 @@
 import type { Plugin } from "@opencode-ai/plugin"
-import { readFileSync } from "node:fs"
 import { getConfig } from "./lib/config"
-import { renderContractMarkdown } from "./lib/governor/index"
+import { buildCompactionInstructions } from "./lib/governor/compaction-context"
 import { createCompressMessageTool, createCompressRangeTool } from "./lib/compress"
+import { shouldSuppressNativeAutocontinue } from "./lib/governor/resume-dispatch"
 import {
     compressDisabledByOpencode,
     hasExplicitToolPermission,
@@ -77,20 +77,16 @@ const server: Plugin = (async (ctx) => {
             output: { context: string[]; prompt?: string },
         ) => {
             try {
-                if (!config.fallback.enabled) return
-                const contractPath = state.governor.lastContractPath
-                if (!contractPath) return
-                const contract = JSON.parse(readFileSync(contractPath, "utf8"))
-                const md = renderContractMarkdown(contract)
-                const instructions = [
-                    "You are compacting an in-progress engineering session.",
-                    "PRESERVE: objective, current step, active and recently-modified files, important decisions, constraints, validation/test results, known failures, and the next intended action.",
-                    "DO NOT: invent completed work, hide uncertainty, drop constraints, omit failing tests, or summarize away the next action.",
-                    "Prioritize correctness and continuity over token reduction.",
-                    "",
-                    "Workflow Continuation Contract:",
-                    md,
-                ].join("\n")
+                const instructions = buildCompactionInstructions({
+                    fallbackEnabled: config.fallback.enabled,
+                    lastContractPath: state.governor.lastContractPath,
+                    sessionId: input.sessionID ?? state.sessionId ?? "unknown",
+                    rootDir: ctx.directory,
+                })
+                if (!instructions) return
+                // A native compaction with workflow instructions is proceeding;
+                // arm exactly one resume dispatch for the post-compaction event.
+                state.governor.pendingResumeDispatch = false
                 if (config.fallback.customCompactionPrompt) {
                     output.prompt = config.fallback.customCompactionPrompt + "\n\n" + instructions
                 } else {
@@ -100,6 +96,20 @@ const server: Plugin = (async (ctx) => {
                 logger.error("[governor] compacting hook failed (using default prompt)", e)
             }
         },
+        // opencode's native post-compaction auto-continue (v1.16.2+) IS the
+        // desired "continue after compaction" behavior, so we deliberately do
+        // NOT suppress it. Workflow context is carried forward via the
+        // contract injected into the compaction prompt above. This hook is only
+        // registered if suppression is ever wanted (currently never); the hook
+        // type does not exist in older SDKs, so it is registered via a cast.
+        ...((shouldSuppressNativeAutocontinue(config) && {
+            "experimental.compaction.autocontinue": async (
+                _input: unknown,
+                output: { enabled: boolean },
+            ) => {
+                output.enabled = false
+            },
+        }) as {}),
         "command.execute.before": createCommandExecuteHandler(
             ctx.client,
             state,
@@ -108,7 +118,7 @@ const server: Plugin = (async (ctx) => {
             ctx.directory,
             hostPermissions,
         ),
-        event: createEventHandler(state, logger),
+        event: createEventHandler(state, logger, ctx.client, config, ctx.directory),
         tool: {
             ...(config.compress.permission !== "deny" && {
                 compress:

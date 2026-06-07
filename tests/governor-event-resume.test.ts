@@ -159,3 +159,27 @@ test('does not dispatch when autoResume is false', async () => {
 
   assert.equal(client.calls.length, 0);
 });
+
+test('re-arming pendingResumeDispatch yields one dispatch per native compaction', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'gov-'));
+  const contractPath = join(dir, 'contract.json');
+  writeFileSync(contractPath, JSON.stringify(buildContract()));
+
+  const state = { sessionId: 's1', governor: createGovernorRuntimeState() } as any;
+  state.governor.lastContractPath = contractPath;
+  state.governor.lastDispatchParams = { providerId: 'anthropic', modelId: 'claude-x' };
+
+  const config = { fallback: { enabled: true, autoResume: true } } as any;
+  const client = makeClient();
+  const handler = createEventHandler(state, silentLogger, client, config, dir);
+
+  // Cycle 1: re-arm (as the compacting hook does in index.ts), then compaction completes.
+  state.governor.pendingResumeDispatch = false;
+  await handler({ event: { type: 'session.compacted', properties: { sessionID: 's1' } } });
+
+  // Cycle 2: re-arm again before the next native compaction completes.
+  state.governor.pendingResumeDispatch = false;
+  await handler({ event: { type: 'session.compacted', properties: { sessionID: 's1' } } });
+
+  assert.equal(client.calls.length, 2);
+});
