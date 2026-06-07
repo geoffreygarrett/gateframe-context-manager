@@ -10,6 +10,8 @@ import {
     parseBudget,
 } from "./governor/index"
 import { dispatchResume } from "./governor/resume-dispatch"
+import { captureContract, persistContract } from "./governor/contract"
+import type { WorkflowContract } from "./governor/types"
 import { getCurrentParams } from "./token-utils"
 import { assignMessageRefs } from "./message-ids"
 import {
@@ -421,7 +423,13 @@ export function createTextCompleteHandler() {
     }
 }
 
-export function createEventHandler(state: SessionState, logger: Logger) {
+export function createEventHandler(
+    state: SessionState,
+    logger: Logger,
+    client: any,
+    config: PluginConfig,
+    directory: string,
+) {
     return async (input: { event: any }) => {
         const eventTime =
             typeof input.event?.time === "number" && Number.isFinite(input.event.time)
@@ -430,6 +438,35 @@ export function createEventHandler(state: SessionState, logger: Logger) {
                     Number.isFinite(input.event.properties.time)
                   ? input.event.properties.time
                   : undefined
+
+        if (input.event.type === "session.compacted") {
+            if (!config.fallback?.enabled || !config.fallback?.autoResume) return
+            try {
+                const lastContractPath = state.governor.lastContractPath
+                let contract: WorkflowContract
+                if (lastContractPath) {
+                    contract = JSON.parse(readFileSync(lastContractPath, "utf8"))
+                } else {
+                    contract = captureContract({
+                        sessionId: state.sessionId ?? input.event.properties.sessionID,
+                        rootDir: directory,
+                        derived: {},
+                    })
+                    persistContract(directory, contract)
+                }
+                dispatchResume({
+                    client,
+                    state,
+                    logger,
+                    config,
+                    contract,
+                    params: state.governor.lastDispatchParams,
+                })
+            } catch (err) {
+                logger.error("session.compacted resume failed", err)
+            }
+            return
+        }
 
         if (input.event.type !== "message.part.updated") {
             return

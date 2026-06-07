@@ -1,7 +1,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { writeFileSync, mkdtempSync } from 'node:fs';
+import { join } from 'node:path';
+import { tmpdir } from 'node:os';
 import { createGovernorRuntimeState } from '../lib/governor/types.ts';
-import { createChatMessageTransformHandler } from '../lib/hooks.ts';
+import type { WorkflowContract } from '../lib/governor/types.ts';
+import { createChatMessageTransformHandler, createEventHandler } from '../lib/hooks.ts';
 
 test('createGovernorRuntimeState initializes lastDispatchParams to null', () => {
   const s = createGovernorRuntimeState();
@@ -54,4 +58,104 @@ test('chat-transform caches provider/model params on lastDispatchParams', async 
     providerId: 'anthropic',
     modelId: 'claude-x',
   });
+});
+
+const silentLogger = { info() {}, error() {}, warn() {}, debug() {} } as any;
+
+function makeClient() {
+  const calls: any[] = [];
+  return {
+    calls,
+    session: {
+      prompt(arg: any) {
+        calls.push(arg);
+        return Promise.resolve({});
+      },
+    },
+    tui: {
+      showToast() {
+        return Promise.resolve({});
+      },
+    },
+  };
+}
+
+function buildContract(): WorkflowContract {
+  return {
+    capturedAt: 0,
+    sessionId: 's1',
+    objective: 'do the thing',
+    currentStep: 'in progress',
+    activePlanOrSpecPath: null,
+    activeFiles: [],
+    recentlyModifiedFiles: [],
+    gitStatusSummary: '(clean)',
+    gitDiffSummary: '(no diff)',
+    commandsRun: [],
+    validationResults: '(unknown)',
+    knownFailures: [],
+    importantDecisions: [],
+    constraints: [],
+    openQuestions: [],
+    nextIntendedAction: 'fix edge case X',
+    confidence: 'low',
+    source: 'auto',
+  };
+}
+
+test('dispatches resume on session.compacted', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'gov-'));
+  const contractPath = join(dir, 'contract.json');
+  writeFileSync(contractPath, JSON.stringify(buildContract()));
+
+  const state = { sessionId: 's1', governor: createGovernorRuntimeState() } as any;
+  state.governor.lastContractPath = contractPath;
+  state.governor.lastDispatchParams = { providerId: 'anthropic', modelId: 'claude-x' };
+
+  const config = { fallback: { enabled: true, autoResume: true } } as any;
+  const client = makeClient();
+  const handler = createEventHandler(state, silentLogger, client, config, dir);
+
+  await handler({ event: { type: 'session.compacted', properties: { sessionID: 's1' } } });
+
+  assert.equal(client.calls.length, 1);
+  assert.ok(/fix edge case X/.test(client.calls[0].body.parts[0].text));
+  assert.equal(client.calls[0].body.model.providerID, 'anthropic');
+});
+
+test('is idempotent across duplicate session.compacted events', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'gov-'));
+  const contractPath = join(dir, 'contract.json');
+  writeFileSync(contractPath, JSON.stringify(buildContract()));
+
+  const state = { sessionId: 's1', governor: createGovernorRuntimeState() } as any;
+  state.governor.lastContractPath = contractPath;
+  state.governor.lastDispatchParams = { providerId: 'anthropic', modelId: 'claude-x' };
+
+  const config = { fallback: { enabled: true, autoResume: true } } as any;
+  const client = makeClient();
+  const handler = createEventHandler(state, silentLogger, client, config, dir);
+
+  await handler({ event: { type: 'session.compacted', properties: { sessionID: 's1' } } });
+  await handler({ event: { type: 'session.compacted', properties: { sessionID: 's1' } } });
+
+  assert.equal(client.calls.length, 1);
+});
+
+test('does not dispatch when autoResume is false', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'gov-'));
+  const contractPath = join(dir, 'contract.json');
+  writeFileSync(contractPath, JSON.stringify(buildContract()));
+
+  const state = { sessionId: 's1', governor: createGovernorRuntimeState() } as any;
+  state.governor.lastContractPath = contractPath;
+  state.governor.lastDispatchParams = { providerId: 'anthropic', modelId: 'claude-x' };
+
+  const config = { fallback: { enabled: true, autoResume: false } } as any;
+  const client = makeClient();
+  const handler = createEventHandler(state, silentLogger, client, config, dir);
+
+  await handler({ event: { type: 'session.compacted', properties: { sessionID: 's1' } } });
+
+  assert.equal(client.calls.length, 0);
 });
