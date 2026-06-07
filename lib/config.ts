@@ -1,7 +1,7 @@
 import { readFileSync, writeFileSync, existsSync, mkdirSync, statSync } from "fs"
 import { join, dirname } from "path"
 import { homedir } from "os"
-import { parse } from "jsonc-parser/lib/esm/main.js"
+import { parse } from "jsonc-parser"
 import type { PluginInput } from "@opencode-ai/plugin"
 import type { FallbackConfig } from "./governor/types"
 
@@ -583,6 +583,14 @@ export function validateConfigTypes(config: Record<string, any>): ValidationErro
                 })
             }
 
+            if (fallback.autoResume !== undefined && typeof fallback.autoResume !== "boolean") {
+                errors.push({
+                    key: "fallback.autoResume",
+                    expected: "boolean",
+                    actual: typeof fallback.autoResume,
+                })
+            }
+
             if (fallback.strategy !== undefined && fallback.strategy !== "compact") {
                 errors.push({
                     key: "fallback.strategy",
@@ -798,7 +806,7 @@ function showConfigWarnings(
     }, 7000)
 }
 
-const defaultConfig: PluginConfig = {
+export const defaultConfig: PluginConfig = {
     enabled: true,
     autoUpdate: true,
     debug: false,
@@ -848,6 +856,7 @@ const defaultConfig: PluginConfig = {
         debug: false,
         customCompactionPrompt: null,
         preserveTags: ["spec", "plan"],
+        autoResume: true,
     },
     strategies: {
         deduplication: {
@@ -1038,6 +1047,7 @@ function mergeFallback(
         debug: override.debug ?? base.debug,
         customCompactionPrompt: override.customCompactionPrompt ?? base.customCompactionPrompt,
         preserveTags: override.preserveTags ?? base.preserveTags,
+        autoResume: override.autoResume ?? base.autoResume,
     }
 }
 
@@ -1116,7 +1126,7 @@ function deepCloneConfig(config: PluginConfig): PluginConfig {
     }
 }
 
-function mergeLayer(config: PluginConfig, data: Record<string, any>): PluginConfig {
+export function mergeLayer(config: PluginConfig, data: Record<string, any>): PluginConfig {
     return {
         enabled: data.enabled ?? config.enabled,
         autoUpdate: data.autoUpdate ?? config.autoUpdate,

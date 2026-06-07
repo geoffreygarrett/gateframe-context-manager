@@ -109,6 +109,9 @@ export async function runGovernor(ctx: RunGovernorCtx): Promise<void> {
         // The pendingCompaction guard (checked at the top of runGovernor) is
         // what prevents that reentrant pass from triggering a second compaction.
         state.governor.pendingCompaction = true
+        // Reset the one-shot resume guard so this new compaction is allowed to
+        // dispatch exactly one auto-resume turn during reconciliation.
+        state.governor.pendingResumeDispatch = false
         state.governor.cooldownRemaining = fb.cooldownTurns
 
         const before = measuredTokens
