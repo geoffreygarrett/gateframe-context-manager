@@ -16,6 +16,7 @@ export interface FallbackConfig {
     debug: boolean
     customCompactionPrompt: string | null
     preserveTags: string[]
+    autoResume: boolean
 }
 
 export interface WorkflowContract {
@@ -59,6 +60,11 @@ export interface GovernorRuntimeState {
     lastContinuityConfidence: "high" | "medium" | "low" | null
     lastResumeValidationPassed: boolean | null
     pendingCompaction: boolean
+    pendingResumeDispatch: boolean
+    lastResumeDispatchedAt: number | null
+    /** Last known model params, cached during chat-transform for use in the
+     *  session.compacted event handler (which has no access to messages). */
+    lastDispatchParams: { providerId?: string; modelId?: string } | null
     disabledReason: string | null
 }
 
@@ -89,6 +95,9 @@ export function createGovernorRuntimeState(): GovernorRuntimeState {
         lastContinuityConfidence: null,
         lastResumeValidationPassed: null,
         pendingCompaction: false,
+        pendingResumeDispatch: false,
+        lastResumeDispatchedAt: null,
+        lastDispatchParams: null,
         disabledReason: null,
     }
 }
