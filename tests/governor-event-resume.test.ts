@@ -60,6 +60,75 @@ test('chat-transform caches provider/model params on lastDispatchParams', async 
   });
 });
 
+test('chat-transform does NOT dispatch resume during pending-compaction re-render', async () => {
+  // Regression: the session.summarize() call inside runGovernor re-renders the
+  // conversation, which re-fires this transform hook with pendingCompaction still
+  // set. Resume must NOT be dispatched here (compaction is not committed yet) -
+  // it must come solely from the authoritative session.compacted event handler.
+  const dir = mkdtempSync(join(tmpdir(), 'gov-'));
+  const contractPath = join(dir, 'contract.json');
+  writeFileSync(contractPath, JSON.stringify(buildContract()));
+
+  const promptCalls: any[] = [];
+  const client = {
+    session: {
+      prompt(arg: any) {
+        promptCalls.push(arg);
+        return Promise.resolve({});
+      },
+    },
+    tui: { showToast() { return Promise.resolve({}); } },
+  } as any;
+
+  const logger = { info() {}, error() {}, warn() {}, debug() {}, saveContext() {} } as any;
+  const state = {
+    sessionId: 's1',
+    lastCompaction: 0,
+    prune: { messages: { byMessageId: new Map() } },
+    governor: createGovernorRuntimeState(),
+  } as any;
+  state.governor.pendingCompaction = true;
+  state.governor.lastContractPath = contractPath;
+  state.governor.lastReclaim = { beforeTokens: 1000, afterTokens: 0 };
+
+  const config = {
+    manualMode: { enabled: false },
+    experimental: { allowSubAgents: false },
+    fallback: { enabled: true, autoResume: true, notify: false, hardThreshold: '85%' },
+  } as any;
+
+  const handler = createChatMessageTransformHandler(
+    client,
+    state,
+    logger,
+    config,
+    undefined as any,
+    undefined as any,
+    undefined as any,
+  );
+
+  const messages = [
+    {
+      info: {
+        id: 'm1',
+        sessionID: 's1',
+        role: 'user',
+        time: { created: 1 },
+        model: { providerID: 'anthropic', modelID: 'claude-x' },
+      },
+      parts: [{ type: 'text', text: 'hello' }],
+    },
+  ];
+
+  try {
+    await handler({}, { messages } as any);
+  } catch {
+    /* later pipeline steps may throw with minimal stubs; reconciliation runs first */
+  }
+
+  assert.equal(promptCalls.length, 0);
+});
+
 const silentLogger = { info() {}, error() {}, warn() {}, debug() {} } as any;
 
 function makeClient() {

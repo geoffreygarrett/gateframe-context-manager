@@ -174,19 +174,13 @@ export function createChatMessageTransformHandler(
                         }
                     }
 
-                    // Auto-resume: after an emergency compact, dispatch a real
-                    // continue turn carrying the workflow contract so the model
-                    // resumes the in-progress work. Fires regardless of the
-                    // validation result; guarded against re-dispatch loops.
-                    const params = getCurrentParams(state, output.messages, logger)
-                    dispatchResume({
-                        client,
-                        state,
-                        logger,
-                        config,
-                        contract,
-                        params,
-                    })
+                    // NOTE: Resume is NOT dispatched here. This reconciliation
+                    // block runs during the session.summarize()-induced re-render,
+                    // which fires BEFORE compaction is committed. Dispatching here
+                    // would resume against un-compacted context and consume the
+                    // one-shot pendingResumeDispatch guard, no-op'ing the real
+                    // resume. Resume is dispatched solely from the authoritative
+                    // session.compacted event handler (see createEventHandler).
                 }
 
                 const before = state.governor.lastReclaim?.beforeTokens ?? 0
