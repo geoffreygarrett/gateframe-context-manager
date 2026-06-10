@@ -100,6 +100,7 @@ export function createSessionState(): SessionState {
         modelContextLimit: undefined,
         systemPromptTokens: undefined,
         governor: createGovernorRuntimeState(),
+        archive: null,
     }
 }
 

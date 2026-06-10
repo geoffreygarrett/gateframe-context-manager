@@ -1,5 +1,6 @@
 import type { CompressionTimingState } from "../compress/timing"
 import type { GovernorRuntimeState } from "../governor/types"
+import type { ArchiveHandle } from "../archive/index"
 import { Message, Part } from "@opencode-ai/sdk/v2"
 
 export interface WithParts {
@@ -110,4 +111,6 @@ export interface SessionState {
     modelContextLimit: number | undefined
     systemPromptTokens: number | undefined
     governor: GovernorRuntimeState
+    /** Lazily-opened lossless archive handle (null until first use). */
+    archive: ArchiveHandle | null
 }

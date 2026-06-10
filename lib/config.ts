@@ -56,6 +56,11 @@ export interface ExperimentalConfig {
     customPrompts: boolean
 }
 
+export interface ArchiveConfig {
+    enabled: boolean
+    retentionDays: number
+}
+
 export interface PluginConfig {
     enabled: boolean
     autoUpdate: boolean
@@ -69,6 +74,7 @@ export interface PluginConfig {
     protectedFilePatterns: string[]
     compress: CompressConfig
     fallback: FallbackConfig
+    archive: ArchiveConfig
     strategies: {
         deduplication: Deduplication
         purgeErrors: PurgeErrors
@@ -141,6 +147,9 @@ export const VALID_CONFIG_KEYS = new Set([
     "fallback.debug",
     "fallback.customCompactionPrompt",
     "fallback.preserveTags",
+    "archive",
+    "archive.enabled",
+    "archive.retentionDays",
     "strategies",
     "strategies.deduplication",
     "strategies.deduplication.enabled",
@@ -758,6 +767,31 @@ export function validateConfigTypes(config: Record<string, any>): ValidationErro
         }
     }
 
+    const archive = config.archive
+    if (archive) {
+        if (archive.enabled !== undefined && typeof archive.enabled !== "boolean") {
+            errors.push({
+                key: "archive.enabled",
+                expected: "boolean",
+                actual: typeof archive.enabled,
+            })
+        }
+        if (archive.retentionDays !== undefined && typeof archive.retentionDays !== "number") {
+            errors.push({
+                key: "archive.retentionDays",
+                expected: "number",
+                actual: typeof archive.retentionDays,
+            })
+        }
+        if (typeof archive.retentionDays === "number" && archive.retentionDays < 1) {
+            errors.push({
+                key: "archive.retentionDays",
+                expected: "positive number (>= 1)",
+                actual: `${archive.retentionDays} (will be clamped to 1)`,
+            })
+        }
+    }
+
     return errors
 }
 
@@ -857,6 +891,10 @@ export const defaultConfig: PluginConfig = {
         customCompactionPrompt: null,
         preserveTags: ["spec", "plan"],
         autoResume: true,
+    },
+    archive: {
+        enabled: true,
+        retentionDays: 7,
     },
     strategies: {
         deduplication: {
@@ -1051,6 +1089,20 @@ function mergeFallback(
     }
 }
 
+function mergeArchive(
+    base: PluginConfig["archive"],
+    override?: Partial<ArchiveConfig>,
+): PluginConfig["archive"] {
+    if (!override) {
+        return base
+    }
+
+    return {
+        enabled: override.enabled ?? base.enabled,
+        retentionDays: Math.max(1, override.retentionDays ?? base.retentionDays),
+    }
+}
+
 function mergeCommands(
     base: PluginConfig["commands"],
     override?: Partial<PluginConfig["commands"]>,
@@ -1113,6 +1165,7 @@ function deepCloneConfig(config: PluginConfig): PluginConfig {
             ...config.fallback,
             preserveTags: [...config.fallback.preserveTags],
         },
+        archive: { ...config.archive },
         strategies: {
             deduplication: {
                 ...config.strategies.deduplication,
@@ -1145,6 +1198,7 @@ export function mergeLayer(config: PluginConfig, data: Record<string, any>): Plu
         ],
         compress: mergeCompress(config.compress, data.compress as CompressOverride),
         fallback: mergeFallback(config.fallback, data.fallback as Partial<FallbackConfig>),
+        archive: mergeArchive(config.archive, data.archive as Partial<ArchiveConfig>),
         strategies: mergeStrategies(config.strategies, data.strategies as any),
     }
 }
