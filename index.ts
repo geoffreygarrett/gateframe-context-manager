@@ -2,6 +2,7 @@ import type { Plugin } from "@opencode-ai/plugin"
 import { getConfig } from "./lib/config"
 import { buildCompactionInstructions } from "./lib/governor/compaction-context"
 import { createCompressMessageTool, createCompressRangeTool } from "./lib/compress"
+import { createRecallTool, shouldRegisterRecall } from "./lib/recall"
 import { shouldSuppressNativeAutocontinue } from "./lib/governor/resume-dispatch"
 import {
     compressDisabledByOpencode,
@@ -128,6 +129,14 @@ const server: Plugin = (async (ctx) => {
                         ? createCompressMessageTool(compressToolContext)
                         : createCompressRangeTool(compressToolContext),
             }),
+            ...(shouldRegisterRecall(config) && {
+                recall: createRecallTool({
+                    state,
+                    logger,
+                    config,
+                    directory: ctx.directory,
+                }),
+            }),
         },
         config: async (opencodeConfig) => {
             if (
@@ -148,6 +157,9 @@ const server: Plugin = (async (ctx) => {
             const toolsToAdd: string[] = []
             if (config.compress.permission !== "deny" && !config.experimental.allowSubAgents) {
                 toolsToAdd.push("compress")
+            }
+            if (shouldRegisterRecall(config) && !config.experimental.allowSubAgents) {
+                toolsToAdd.push("recall")
             }
 
             if (toolsToAdd.length > 0) {
