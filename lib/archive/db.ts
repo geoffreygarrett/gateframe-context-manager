@@ -28,6 +28,7 @@ CREATE TABLE IF NOT EXISTS archive (
   content TEXT NOT NULL,
   created_at INTEGER NOT NULL
 );
+CREATE INDEX IF NOT EXISTS archive_call_idx ON archive(session_id, call_id);
 CREATE VIRTUAL TABLE IF NOT EXISTS archive_fts USING fts5(label, content, content=archive, content_rowid=id);
 CREATE TRIGGER IF NOT EXISTS archive_ai AFTER INSERT ON archive BEGIN
   INSERT INTO archive_fts(rowid, label, content) VALUES (new.id, new.label, new.content);

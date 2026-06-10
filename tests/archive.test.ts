@@ -159,6 +159,45 @@ test("disabled archive: archiveContent returns null, getArchived throws", async 
     }
 })
 
+test("archiveContent dedupes by callId: same call archived once", async () => {
+    const root = tempRoot()
+    try {
+        const archive = await openTestArchive(root)
+        const first = archive.archiveContent({
+            sessionId: "ses_test",
+            callId: "call_dup",
+            tool: "bash",
+            label: "git status",
+            content: "On branch master",
+        })
+        const second = archive.archiveContent({
+            sessionId: "ses_test",
+            callId: "call_dup",
+            tool: "bash",
+            label: "git status",
+            content: "On branch master",
+        })
+        assert.equal(second, first)
+        const hits = archive.searchArchive("branch master")
+        assert.equal(hits.length, 1)
+        // entries without callId are never deduped
+        const a = archive.archiveContent({
+            sessionId: "ses_test",
+            label: "no call id",
+            content: "anonymous content",
+        })
+        const b = archive.archiveContent({
+            sessionId: "ses_test",
+            label: "no call id",
+            content: "anonymous content",
+        })
+        assert.notEqual(a, b)
+        archive.close()
+    } finally {
+        rmSync(root, { recursive: true, force: true })
+    }
+})
+
 test("getArchived throws a clear error for missing id", async () => {
     const root = tempRoot()
     try {

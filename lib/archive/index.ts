@@ -99,6 +99,9 @@ export async function createArchive(input: CreateArchiveInput): Promise<ArchiveH
          VALUES (?, ?, ?, ?, ?, ?, ?)`,
     )
     const getStmt = db.prepare(`SELECT * FROM archive WHERE id = ?`)
+    const findByCallStmt = db.prepare(
+        `SELECT id FROM archive WHERE session_id = ? AND call_id = ? ORDER BY id DESC LIMIT 1`,
+    )
     const searchStmt = db.prepare(
         `SELECT a.id, a.tool, a.label, a.created_at,
                 snippet(archive_fts, 1, '', '', '…', 12) AS snippet
@@ -114,6 +117,12 @@ export async function createArchive(input: CreateArchiveInput): Promise<ArchiveH
         enabled: true,
 
         archiveContent(entry: ArchiveEntryInput): number | null {
+            // Dedupe: the transform handler re-archives the same call on every
+            // request; reuse the existing row when this call is already stored.
+            if (entry.callId) {
+                const existing = findByCallStmt.get(entry.sessionId, entry.callId)
+                if (existing) return Number(existing.id)
+            }
             const result = insertStmt.run(
                 entry.sessionId,
                 entry.callId ?? null,
