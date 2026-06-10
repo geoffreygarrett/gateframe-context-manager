@@ -30,4 +30,7 @@ Before compressing, ask: _"Is this section closed enough to become summary-only 
 Evaluate conversation signal-to-noise REGULARLY. Use \`compress\` deliberately with quality-first summaries. Prioritize stale content intelligently to maintain a high-signal context window that supports your agency.
 
 It is of your responsibility to keep a sharp, high-quality context window for optimal performance.
+
+LOSSLESS RECALL
+Pruned tool outputs are archived, not destroyed: stubs like \`[archived #42: ... — recall("42") to retrieve]\` mark archived content, and the \`recall\` tool retrieves it by id or keyword search. Compression and pruning are therefore safe — prefer compressing aggressively and recalling on demand over hoarding raw context.
 `

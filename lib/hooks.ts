@@ -53,6 +53,7 @@ import { type HostPermissionSnapshot } from "./host-permissions"
 import { compressPermission, syncCompressPermissionState } from "./compress-permission"
 import { checkSession, ensureSessionInitialized, saveSessionState, syncToolCache } from "./state"
 import { cacheSystemPromptTokens } from "./ui/utils"
+import { createArchive } from "./archive/index"
 
 const INTERNAL_AGENT_SIGNATURES = [
     "You are a title generator",
@@ -120,6 +121,45 @@ function extractMessageText(msg: WithParts): string {
     return texts.join("\n")
 }
 
+/**
+ * Lazily opens the lossless archive on first use (and vacuums old rows once).
+ * Failures are non-fatal: prune falls back to the plain replacement constant.
+ */
+async function ensureArchive(
+    state: SessionState,
+    logger: Logger,
+    config: PluginConfig,
+    directory: string,
+): Promise<void> {
+    if (state.archive !== null || config.archive?.enabled !== true) return
+    const retentionDays = config.archive.retentionDays ?? 7
+    try {
+        state.archive = await createArchive({
+            rootDir: directory,
+            enabled: true,
+            retentionDays,
+        })
+        try {
+            state.archive.vacuumArchive(retentionDays)
+        } catch {
+            /* vacuum is best-effort */
+        }
+    } catch (e) {
+        logger.warn("[archive] failed to open archive db; recall stubs disabled", e)
+        // Leave a disabled handle so we don't retry on every transform.
+        state.archive = {
+            enabled: false,
+            archiveContent: () => null,
+            getArchived: () => {
+                throw new Error("archive unavailable")
+            },
+            searchArchive: () => [],
+            vacuumArchive: () => {},
+            close: () => {},
+        }
+    }
+}
+
 export function createChatMessageTransformHandler(
     client: any,
     state: SessionState,
@@ -140,6 +180,8 @@ export function createChatMessageTransformHandler(
         }
 
         await checkSession(client, state, logger, output.messages, config.manualMode.enabled)
+
+        await ensureArchive(state, logger, config, directory)
 
         const currentParams = getCurrentParams(state, output.messages, logger)
         if (currentParams.providerId && currentParams.modelId) {

@@ -3,6 +3,7 @@ import type { ToolContext } from "./types"
 import { countTokens } from "../token-utils"
 import { RANGE_FORMAT_EXTENSION } from "../prompts/extensions/tool"
 import { finalizeSession, prepareSession, type NotificationEntry } from "./pipeline"
+import { appendArchiveFooter, collectArchivedIds } from "./archive-footer"
 import {
     appendProtectedPromptInfo,
     appendProtectedTools,
@@ -138,11 +139,19 @@ export function createCompressRangeTool(ctx: ToolContext): ReturnType<typeof too
                     injected.consumedBlockIds,
                 )
 
+                const archivedIds = collectArchivedIds(
+                    searchContext.rawMessages,
+                    plan.selection.messageIds,
+                )
+
                 preparedPlans.push({
                     entry: plan.entry,
                     selection: plan.selection,
                     anchorMessageId: plan.anchorMessageId,
-                    finalSummary: completedSummary.expandedSummary,
+                    finalSummary: appendArchiveFooter(
+                        completedSummary.expandedSummary,
+                        archivedIds,
+                    ),
                     consumedBlockIds: completedSummary.consumedBlockIds,
                 })
             }

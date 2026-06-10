@@ -5,9 +5,48 @@ import { isMessageCompacted } from "../state/utils"
 import { createSyntheticUserMessage, replaceBlockIdsWithBlocked } from "./utils"
 import { getLastUserMessage } from "./query"
 import type { UserMessage } from "@opencode-ai/sdk/v2"
+import { buildStub } from "../archive/index"
 
 const PRUNED_TOOL_OUTPUT_REPLACEMENT =
     "[Output removed to save context - information superseded or no longer needed]"
+
+const LABEL_MAX_LENGTH = 60
+
+/** First line of the output, truncated, for use as the archive label. */
+function makeLabel(output: string): string {
+    const firstLine = output.split("\n", 1)[0] ?? ""
+    return firstLine.slice(0, LABEL_MAX_LENGTH)
+}
+
+/**
+ * Archives the original output and returns the recall stub; returns null when
+ * the archive is unavailable/disabled or the write fails (caller falls back to
+ * the plain replacement constant).
+ */
+function archiveAndStub(
+    state: SessionState,
+    messageId: string,
+    callID: string,
+    tool: string,
+    output: string,
+): string | null {
+    const archive = state.archive
+    if (!archive || !archive.enabled) return null
+    try {
+        const id = archive.archiveContent({
+            sessionId: state.sessionId ?? "unknown",
+            callId: callID,
+            messageId,
+            tool,
+            label: makeLabel(output),
+            content: output,
+        })
+        if (id == null) return null
+        return buildStub(id, tool, makeLabel(output))
+    } catch {
+        return null
+    }
+}
 const PRUNED_TOOL_ERROR_INPUT_REPLACEMENT = "[input removed due to failed tool call]"
 const PRUNED_QUESTION_INPUT_REPLACEMENT = "[questions removed - see output for user's answers]"
 
@@ -91,7 +130,9 @@ const pruneToolOutputs = (state: SessionState, logger: Logger, messages: WithPar
                 continue
             }
 
-            part.state.output = PRUNED_TOOL_OUTPUT_REPLACEMENT
+            part.state.output =
+                archiveAndStub(state, msg.info.id, part.callID, part.tool, part.state.output) ??
+                PRUNED_TOOL_OUTPUT_REPLACEMENT
         }
     }
 }

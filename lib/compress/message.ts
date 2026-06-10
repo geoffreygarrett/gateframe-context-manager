@@ -4,6 +4,7 @@ import { countTokens } from "../token-utils"
 import { MESSAGE_FORMAT_EXTENSION } from "../prompts/extensions/tool"
 import { formatIssues, formatResult, resolveMessages, validateArgs } from "./message-utils"
 import { finalizeSession, prepareSession, type NotificationEntry } from "./pipeline"
+import { appendArchiveFooter, collectArchivedIds } from "./archive-footer"
 import { appendProtectedPromptInfo, appendProtectedTools } from "./protected-content"
 import {
     allocateBlockId,
@@ -96,9 +97,14 @@ export function createCompressMessageTool(ctx: ToolContext): ReturnType<typeof t
                     ctx.config.protectedFilePatterns,
                 )
 
+                const archivedIds = collectArchivedIds(
+                    searchContext.rawMessages,
+                    plan.selection.messageIds,
+                )
+
                 preparedPlans.push({
                     plan,
-                    summaryWithTools,
+                    summaryWithTools: appendArchiveFooter(summaryWithTools, archivedIds),
                 })
             }
 
