@@ -45,6 +45,10 @@ export interface DispatchResumeInput {
         | undefined
 }
 
+const DEFAULT_WATCHDOG_MS = 20_000
+const DEFAULT_RETRY_DELAY_MS = 2_000
+const DEFAULT_RETRIES = 2
+
 /**
  * Dispatches a real continuation turn after an emergency compaction.
  *
@@ -76,9 +80,87 @@ export function dispatchResume(input: DispatchResumeInput): boolean {
                 parts: [{ type: "text", text }],
             },
         }),
-    ).catch((err: unknown) => {
-        logger.error("[governor] auto-resume dispatch failed", err)
-    })
+    )
+        .then(() => {
+            clearResumeWatchdog(state)
+        })
+        .catch((err: unknown) => {
+            logger.error("[governor] auto-resume dispatch failed", err)
+            // Roll back the one-shot guard so a retry can re-dispatch; without
+            // this a transient failure (e.g. "Session is busy") permanently
+            // strands the session.
+            state.governor.pendingResumeDispatch = false
+            if (state.governor.resumeRetriesLeft > 0) {
+                state.governor.resumeRetriesLeft--
+                state.governor.resumeArmed = true
+                const delay = config.fallback.resumeRetryDelayMs ?? DEFAULT_RETRY_DELAY_MS
+                setTimeout(() => {
+                    tryDispatchResume(input)
+                }, delay)
+                logger.info("[governor] auto-resume retry scheduled", {
+                    retriesLeft: state.governor.resumeRetriesLeft,
+                    delay,
+                })
+            } else {
+                logger.error("[governor] auto-resume exhausted retries; session may need manual continue")
+            }
+        })
 
     return true
+}
+
+/**
+ * Arms a resume for the given session: the actual dispatch happens on the next
+ * session.idle event (dispatching directly from session.compacted races with
+ * the still-busy session and strands the prompt). A watchdog force-dispatches
+ * if no idle event arrives.
+ */
+export function armResume(
+    input: DispatchResumeInput & { sessionID: string },
+): void {
+    const { state, config, logger } = input
+    if (!config.fallback.autoResume) return
+
+    state.governor.resumeArmed = true
+    state.governor.armedSessionID = input.sessionID
+    state.governor.armedContract = input.contract
+    state.governor.resumeRetriesLeft = DEFAULT_RETRIES
+    state.governor.pendingResumeDispatch = false
+
+    clearResumeWatchdog(state)
+    const watchdogMs = config.fallback.resumeWatchdogMs ?? DEFAULT_WATCHDOG_MS
+    const timer = setTimeout(() => {
+        if (!state.governor.resumeArmed) return
+        logger.warn("[governor] resume watchdog fired (no session.idle observed); dispatching anyway")
+        tryDispatchResume(input)
+    }, watchdogMs)
+    // Do not hold the process open for the watchdog.
+    if (typeof (timer as any)?.unref === "function") (timer as any).unref()
+    state.governor.watchdogTimer = timer
+    logger.info("[governor] resume armed", { sessionID: input.sessionID, watchdogMs })
+}
+
+/**
+ * Attempts the armed resume dispatch (called from the session.idle handler or
+ * the watchdog). Disarms on dispatch; failed prompts roll back and retry via
+ * dispatchResume's catch handler.
+ */
+export function tryDispatchResume(input: DispatchResumeInput): boolean {
+    const { state } = input
+    if (!state.governor.resumeArmed) return false
+    const contract = state.governor.armedContract ?? input.contract
+
+    state.governor.resumeArmed = false
+    const dispatched = dispatchResume({ ...input, contract })
+    if (!dispatched && state.governor.resumeRetriesLeft <= 0) {
+        clearResumeWatchdog(state)
+    }
+    return dispatched
+}
+
+export function clearResumeWatchdog(state: SessionState): void {
+    if (state.governor.watchdogTimer) {
+        clearTimeout(state.governor.watchdogTimer)
+        state.governor.watchdogTimer = null
+    }
 }

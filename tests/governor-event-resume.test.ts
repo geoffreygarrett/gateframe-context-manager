@@ -172,7 +172,7 @@ function buildContract(): WorkflowContract {
   };
 }
 
-test('dispatches resume on session.compacted', async () => {
+function setup(opts: { autoResume?: boolean; failPrompts?: number; fallbackExtra?: any } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'gov-'));
   const contractPath = join(dir, 'contract.json');
   writeFileSync(contractPath, JSON.stringify(buildContract()));
@@ -181,74 +181,147 @@ test('dispatches resume on session.compacted', async () => {
   state.governor.lastContractPath = contractPath;
   state.governor.lastDispatchParams = { providerId: 'anthropic', modelId: 'claude-x' };
 
-  const config = { fallback: { enabled: true, autoResume: true } } as any;
-  const client = makeClient();
+  const calls: any[] = [];
+  let failures = opts.failPrompts ?? 0;
+  const client = {
+    calls,
+    session: {
+      prompt(arg: any) {
+        if (failures > 0) {
+          failures--;
+          return Promise.reject(new Error('Session is busy'));
+        }
+        calls.push(arg);
+        return Promise.resolve({});
+      },
+    },
+    tui: { showToast() { return Promise.resolve({}); } },
+  } as any;
+
+  const config = {
+    fallback: {
+      enabled: true,
+      autoResume: opts.autoResume ?? true,
+      resumeWatchdogMs: 30,
+      resumeRetryDelayMs: 5,
+      ...opts.fallbackExtra,
+    },
+  } as any;
   const handler = createEventHandler(state, silentLogger, client, config, dir);
+  return { dir, state, client, config, handler };
+}
+
+const tick = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+test('session.compacted arms resume but does NOT dispatch immediately', async () => {
+  const { state, client, handler } = setup();
 
   await handler({ event: { type: 'session.compacted', properties: { sessionID: 's1' } } });
+
+  assert.equal(client.calls.length, 0, 'must not dispatch while session may still be busy');
+  assert.equal(state.governor.resumeArmed, true);
+  assert.equal(state.governor.armedSessionID, 's1');
+  clearTimeout(state.governor.watchdogTimer);
+});
+
+test('session.idle after session.compacted dispatches exactly once', async () => {
+  const { state, client, handler } = setup();
+
+  await handler({ event: { type: 'session.compacted', properties: { sessionID: 's1' } } });
+  await handler({ event: { type: 'session.idle', properties: { sessionID: 's1' } } });
 
   assert.equal(client.calls.length, 1);
   assert.ok(/fix edge case X/.test(client.calls[0].body.parts[0].text));
   assert.equal(client.calls[0].body.model.providerID, 'anthropic');
-});
+  assert.equal(state.governor.resumeArmed, false);
 
-test('is idempotent across duplicate session.compacted events', async () => {
-  const dir = mkdtempSync(join(tmpdir(), 'gov-'));
-  const contractPath = join(dir, 'contract.json');
-  writeFileSync(contractPath, JSON.stringify(buildContract()));
-
-  const state = { sessionId: 's1', governor: createGovernorRuntimeState() } as any;
-  state.governor.lastContractPath = contractPath;
-  state.governor.lastDispatchParams = { providerId: 'anthropic', modelId: 'claude-x' };
-
-  const config = { fallback: { enabled: true, autoResume: true } } as any;
-  const client = makeClient();
-  const handler = createEventHandler(state, silentLogger, client, config, dir);
-
-  await handler({ event: { type: 'session.compacted', properties: { sessionID: 's1' } } });
-  await handler({ event: { type: 'session.compacted', properties: { sessionID: 's1' } } });
-
+  // duplicate idle: no second dispatch
+  await handler({ event: { type: 'session.idle', properties: { sessionID: 's1' } } });
   assert.equal(client.calls.length, 1);
 });
 
-test('does not dispatch when autoResume is false', async () => {
-  const dir = mkdtempSync(join(tmpdir(), 'gov-'));
-  const contractPath = join(dir, 'contract.json');
-  writeFileSync(contractPath, JSON.stringify(buildContract()));
+test('session.idle without prior compaction does not dispatch', async () => {
+  const { client, handler } = setup();
 
-  const state = { sessionId: 's1', governor: createGovernorRuntimeState() } as any;
-  state.governor.lastContractPath = contractPath;
-  state.governor.lastDispatchParams = { providerId: 'anthropic', modelId: 'claude-x' };
-
-  const config = { fallback: { enabled: true, autoResume: false } } as any;
-  const client = makeClient();
-  const handler = createEventHandler(state, silentLogger, client, config, dir);
-
-  await handler({ event: { type: 'session.compacted', properties: { sessionID: 's1' } } });
+  await handler({ event: { type: 'session.idle', properties: { sessionID: 's1' } } });
 
   assert.equal(client.calls.length, 0);
 });
 
-test('re-arming pendingResumeDispatch yields one dispatch per native compaction', async () => {
-  const dir = mkdtempSync(join(tmpdir(), 'gov-'));
-  const contractPath = join(dir, 'contract.json');
-  writeFileSync(contractPath, JSON.stringify(buildContract()));
+test('session.idle for a different session does not dispatch and stays armed', async () => {
+  const { state, client, handler } = setup();
 
-  const state = { sessionId: 's1', governor: createGovernorRuntimeState() } as any;
-  state.governor.lastContractPath = contractPath;
-  state.governor.lastDispatchParams = { providerId: 'anthropic', modelId: 'claude-x' };
-
-  const config = { fallback: { enabled: true, autoResume: true } } as any;
-  const client = makeClient();
-  const handler = createEventHandler(state, silentLogger, client, config, dir);
-
-  // Cycle 1: re-arm (as the compacting hook does in index.ts), then compaction completes.
-  state.governor.pendingResumeDispatch = false;
   await handler({ event: { type: 'session.compacted', properties: { sessionID: 's1' } } });
+  await handler({ event: { type: 'session.idle', properties: { sessionID: 'other' } } });
 
-  // Cycle 2: re-arm again before the next native compaction completes.
-  state.governor.pendingResumeDispatch = false;
+  assert.equal(client.calls.length, 0);
+  assert.equal(state.governor.resumeArmed, true);
+  clearTimeout(state.governor.watchdogTimer);
+});
+
+test('session.compacted for a different session does not arm', async () => {
+  const { state, client, handler } = setup();
+
+  await handler({ event: { type: 'session.compacted', properties: { sessionID: 'subagent-x' } } });
+
+  assert.equal(state.governor.resumeArmed, false);
+  assert.equal(client.calls.length, 0);
+});
+
+test('is idempotent across duplicate session.compacted events (one dispatch per cycle)', async () => {
+  const { client, handler } = setup();
+
   await handler({ event: { type: 'session.compacted', properties: { sessionID: 's1' } } });
+  await handler({ event: { type: 'session.compacted', properties: { sessionID: 's1' } } });
+  await handler({ event: { type: 'session.idle', properties: { sessionID: 's1' } } });
+  await handler({ event: { type: 'session.idle', properties: { sessionID: 's1' } } });
+
+  assert.equal(client.calls.length, 1);
+});
+
+test('does not arm when autoResume is false', async () => {
+  const { state, client, handler } = setup({ autoResume: false });
+
+  await handler({ event: { type: 'session.compacted', properties: { sessionID: 's1' } } });
+  await handler({ event: { type: 'session.idle', properties: { sessionID: 's1' } } });
+
+  assert.equal(state.governor.resumeArmed, false);
+  assert.equal(client.calls.length, 0);
+});
+
+test('each compaction cycle yields one dispatch', async () => {
+  const { client, handler } = setup();
+
+  await handler({ event: { type: 'session.compacted', properties: { sessionID: 's1' } } });
+  await handler({ event: { type: 'session.idle', properties: { sessionID: 's1' } } });
+  await handler({ event: { type: 'session.compacted', properties: { sessionID: 's1' } } });
+  await handler({ event: { type: 'session.idle', properties: { sessionID: 's1' } } });
 
   assert.equal(client.calls.length, 2);
+});
+
+test('failed dispatch rolls back the guard and retries', async () => {
+  const { state, client, handler } = setup({ failPrompts: 1 });
+
+  await handler({ event: { type: 'session.compacted', properties: { sessionID: 's1' } } });
+  await handler({ event: { type: 'session.idle', properties: { sessionID: 's1' } } });
+
+  // first attempt rejects; retry timer (5ms) should re-dispatch
+  await tick(30);
+
+  assert.equal(client.calls.length, 1, 'retry should have dispatched after failure');
+  assert.equal(state.governor.resumeArmed, false);
+});
+
+test('watchdog dispatches when no idle event arrives', async () => {
+  const { state, client, handler } = setup();
+
+  await handler({ event: { type: 'session.compacted', properties: { sessionID: 's1' } } });
+  assert.equal(client.calls.length, 0);
+
+  // watchdog (30ms) fires without any session.idle
+  await tick(60);
+
+  assert.equal(client.calls.length, 1, 'watchdog should have dispatched');
+  assert.equal(state.governor.resumeArmed, false);
 });

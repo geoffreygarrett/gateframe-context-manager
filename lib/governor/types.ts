@@ -17,6 +17,11 @@ export interface FallbackConfig {
     customCompactionPrompt: string | null
     preserveTags: string[]
     autoResume: boolean
+    /** Watchdog delay before force-dispatching the resume when no session.idle
+     *  event arrives (ms). Mainly tunable for tests. */
+    resumeWatchdogMs?: number
+    /** Delay before retrying a failed resume dispatch (ms). */
+    resumeRetryDelayMs?: number
 }
 
 export interface WorkflowContract {
@@ -66,6 +71,15 @@ export interface GovernorRuntimeState {
      *  session.compacted event handler (which has no access to messages). */
     lastDispatchParams: { providerId?: string; modelId?: string } | null
     disabledReason: string | null
+    /** Armed by session.compacted; the resume prompt is dispatched on the next
+     *  session.idle event for the same session (dispatching immediately races
+     *  with the still-busy session and strands the prompt). */
+    resumeArmed: boolean
+    armedSessionID: string | null
+    /** Contract captured/loaded at arm time, used by the idle-event dispatch. */
+    armedContract: WorkflowContract | null
+    resumeRetriesLeft: number
+    watchdogTimer: ReturnType<typeof setTimeout> | null
 }
 
 export interface GovernorCaptureInput {
@@ -99,5 +113,10 @@ export function createGovernorRuntimeState(): GovernorRuntimeState {
         lastResumeDispatchedAt: null,
         lastDispatchParams: null,
         disabledReason: null,
+        resumeArmed: false,
+        armedSessionID: null,
+        armedContract: null,
+        resumeRetriesLeft: 0,
+        watchdogTimer: null,
     }
 }

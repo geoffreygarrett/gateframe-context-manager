@@ -9,7 +9,7 @@ import {
     resolveMaxLimit,
     parseBudget,
 } from "./governor/index"
-import { dispatchResume } from "./governor/resume-dispatch"
+import { armResume, tryDispatchResume } from "./governor/resume-dispatch"
 import { captureContract, persistContract } from "./governor/contract"
 import type { WorkflowContract } from "./governor/types"
 import { getCurrentParams } from "./token-utils"
@@ -435,6 +435,10 @@ export function createEventHandler(
 
         if (input.event.type === "session.compacted") {
             if (!config.fallback?.enabled || !config.fallback?.autoResume) return
+            // Only handle compactions of OUR session; subagent/other-session
+            // compactions must not arm (or steal) this session's resume.
+            const compactedSessionID = input.event.properties?.sessionID
+            if (!state.sessionId || compactedSessionID !== state.sessionId) return
             try {
                 const lastContractPath = state.governor.lastContractPath
                 let contract: WorkflowContract
@@ -442,22 +446,45 @@ export function createEventHandler(
                     contract = JSON.parse(readFileSync(lastContractPath, "utf8"))
                 } else {
                     contract = captureContract({
-                        sessionId: state.sessionId ?? input.event.properties.sessionID,
+                        sessionId: state.sessionId,
                         rootDir: directory,
                         derived: {},
                     })
                     persistContract(directory, contract)
                 }
-                dispatchResume({
+                // Arm only: session.compacted fires while the session is still
+                // busy (compaction call stack unwinding). Dispatching here races
+                // and strands the prompt. The dispatch happens on session.idle.
+                armResume({
                     client,
                     state,
                     logger,
                     config,
                     contract,
                     params: state.governor.lastDispatchParams,
+                    sessionID: compactedSessionID,
                 })
             } catch (err) {
-                logger.error("session.compacted resume failed", err)
+                logger.error("session.compacted resume arming failed", err)
+            }
+            return
+        }
+
+        if (input.event.type === "session.idle") {
+            if (!state.governor.resumeArmed) return
+            const idleSessionID = input.event.properties?.sessionID
+            if (!idleSessionID || idleSessionID !== state.governor.armedSessionID) return
+            try {
+                tryDispatchResume({
+                    client,
+                    state,
+                    logger,
+                    config,
+                    contract: state.governor.armedContract as WorkflowContract,
+                    params: state.governor.lastDispatchParams,
+                })
+            } catch (err) {
+                logger.error("session.idle resume dispatch failed", err)
             }
             return
         }
