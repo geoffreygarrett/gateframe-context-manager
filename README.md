@@ -23,6 +23,15 @@ npm run build
 npm run deploy:local   # installs the bundle into ~/.config/opencode/plugins/
 ```
 
+> **If `deploy:local` fails** with `Cannot find package '@anthropic-ai/tokenizer'`:
+> the bundle leaves `@anthropic-ai/tokenizer` as a runtime dependency that must be
+> resolvable from your OpenCode config dir. Install it there, then re-run deploy:
+>
+> ```bash
+> (cd ~/.config/opencode && npm install @anthropic-ai/tokenizer@^0.0.4)
+> npm run deploy:local
+> ```
+
 Then **restart OpenCode**. Verify by running `/dcp` in a session — it should list the plugin's commands.
 
 <details>
@@ -33,9 +42,10 @@ If you are an AI coding agent asked to install this plugin:
 1. `git clone https://github.com/transcendencelabs/gateframe-context-manager.git` into a workspace directory
 2. `cd gateframe-context-manager && npm install && npm run build`
 3. `npm run deploy:local` — this copies the built bundle to `~/.config/opencode/plugins/dcp-governor.js` (or `$OPENCODE_CONFIG_DIR/plugins/` if set) and verifies the exports
-4. Tell the user to restart OpenCode
-5. Optional configuration lives in `~/.config/opencode/dcp.jsonc` (created automatically on first run; see the Configuration section below). All layers — including the emergency Context Governor — are enabled by default.
-6. The plugin must not run alongside the original `@tarquinen/opencode-dcp` plugin — remove that one first if present.
+4. If `deploy:local` fails with `Cannot find package '@anthropic-ai/tokenizer'`, install it into the config dir and retry: `(cd ~/.config/opencode && npm install @anthropic-ai/tokenizer@^0.0.4) && npm run deploy:local`
+5. Tell the user to restart OpenCode
+6. Optional configuration lives in `~/.config/opencode/dcp.jsonc` (created automatically on first run; see the Configuration section below). All layers — including the emergency Context Governor — are enabled by default.
+7. The plugin must not run alongside the original `@tarquinen/opencode-dcp` plugin — remove that one first if present.
 
 </details>
 
