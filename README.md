@@ -1,48 +1,109 @@
 > **Attribution / Fork Notice**
 >
-> This project is a fork of [`@tarquinen/opencode-dcp`](https://github.com/Tarquinen/opencode-dynamic-context-pruning) (Dynamic Context Pruning) by **Tarquinen**, licensed under **AGPL-3.0-or-later**. It is extended with a **Context Governor** fallback. The original README content follows below.
+> This project is a fork of [`@tarquinen/opencode-dcp`](https://github.com/Tarquinen/opencode-dynamic-context-pruning) (Dynamic Context Pruning) by **Tarquinen**, licensed under **AGPL-3.0-or-later**. It extends the original plugin with a **Context Governor** (emergency compaction + automatic workflow resume), a **lossless recall archive** backed by SQLite, and a **supersede** pruning strategy.
 
-# Dynamic Context Pruning Plugin
+# DCP Governor — Context Management for OpenCode
 
-[![ko-fi](https://ko-fi.com/img/githubbutton_sm.svg)](https://ko-fi.com/dansmolsky)
-[![npm version](https://img.shields.io/npm/v/@tarquinen/opencode-dcp.svg)](https://www.npmjs.com/package/@tarquinen/opencode-dcp)
-
-Automatically reduces token usage in OpenCode by managing conversation context.
+An [OpenCode](https://opencode.ai) plugin that keeps long coding sessions inside the model's context window — without losing information. It combines model-driven compression, automatic pruning strategies, an emergency compaction governor with automatic workflow resume, and a lossless archive that lets the model retrieve anything that was ever pruned.
 
 ![DCP in action](assets/images/dcp-demo9.png)
 
-## Installation
+## The Big Picture
 
-Install from the CLI:
+Long agentic sessions die in one of two ways: they blow past the context window, or they drown in stale noise that degrades the model's attention. This plugin attacks both problems in layers:
 
-```bash
-opencode plugin @tarquinen/opencode-dcp@latest --global
-```
+| Layer | What it does | When it runs |
+| --- | --- | --- |
+| **Compress tool** | The model itself replaces closed work with dense technical summaries | When the model decides (with nudges from the plugin) |
+| **Pruning strategies** | Deduplication, error purging, and supersede-aware removal of stale tool outputs | Automatically, recalculated on compress |
+| **Lossless archive** | Everything pruned is archived to SQLite and replaced with a recall stub | On every prune |
+| **`recall` tool** | The model retrieves archived originals by ID or full-text search | On demand |
+| **Context Governor** | Emergency native compaction when context exceeds a hard threshold, then automatic resume | As a last-resort fallback |
 
-This installs the package and adds it to your global OpenCode config.
+Your session history on disk is never modified — the plugin transforms messages in memory just before each request is sent to the LLM.
 
 ## How It Works
 
-DCP reduces context size through a compress tool and automatic cleanup. Your session history is never modified — DCP replaces pruned content with placeholders before sending requests to your LLM.
+### Message transform pipeline
+
+The plugin hooks OpenCode's chat-message transform. On every request it:
+
+1. Tracks every tool call in session state (IDs, parameters, token counts, turn numbers)
+2. Applies active compressions (replacing compressed ranges with their summaries)
+3. Runs pruning: superseded/duplicated/errored tool outputs are replaced — archived first, then stubbed
+4. Injects compression nudges into the system prompt based on context size
 
 ### Compress
 
-Compress is a tool exposed to your model that replaces closed, stale conversation content with high-fidelity technical summaries. You can think of this as a much smarter version of Opencode's compaction process. Instead of triggering statically when your session reaches its maximum context and on the entire coding session, Compress allows the model to pick when to activate based on task completion, and to only compress the specific messages that are no longer needed verbatim.
+`compress` is a tool exposed to your model that replaces closed, stale conversation content with high-fidelity technical summaries — a smarter version of OpenCode's native compaction. Instead of firing statically when the session hits maximum context (and wiping the whole conversation), the model picks *when* to compress and *which* messages are no longer needed verbatim.
 
-DCP supports two compression modes:
+Two modes:
 
-- `range` mode compresses contiguous spans of conversation into one or more summaries.
-- `message` mode (experimental) compresses individual raw messages independently, letting the model manage context much more surgically.
+- `range` — compresses contiguous spans of conversation into one or more block summaries. Overlapping compressions nest earlier summaries inside newer ones, so information survives layered compression instead of diluting away.
+- `message` (experimental) — compresses individual raw messages independently for surgical context management.
 
-In `range` mode, when a new compression overlaps an earlier one, the earlier summary is nested inside the new one so information is preserved through layers of compression rather than diluted away. In both modes, protected tool outputs (such as subagents and skills) and protected file patterns are kept in compression summaries, ensuring that the most important information is never lost. You can also enable `protectUserMessages` to preserve your messages verbatim during compression, though note that large prompts (e.g. copy-pasting log files in the prompt) will then never be compressed away.
+Protected tool outputs (subagents, skills, todos) and protected file patterns are appended to compression summaries so critical information is never lost. Compression summaries also carry an **archive footer** listing the recall IDs of any archived outputs in the compressed range, so even compressed-away content remains retrievable.
 
-### Deduplication
+### Pruning strategies
 
-Identifies repeated tool calls (same tool, same arguments) and keeps only the most recent output. Recalculated when the compress tool runs, so prompt cache is only impacted alongside compression.
+Recalculated when the compress tool runs (so prompt cache is only invalidated alongside compression):
 
-### Purge Errors
+- **Deduplication** — repeated tool calls (same tool, same arguments) keep only the most recent output.
+- **Purge errors** — inputs of errored tool calls are pruned after a configurable number of turns (default: 4). Error messages are kept; only the potentially large inputs are removed.
+- **Supersede** — outputs made stale by newer results are pruned:
+  - a `read` of a file is pruned when a later `read`/`edit`/`write` touches the same file
+  - an idempotent bash command (`git status`, `git diff`, `ls`, `npm test`, …) is pruned when the identical command is re-run later
 
-Prunes inputs from errored tool calls after a configurable number of turns (default: 4). Error messages are preserved; only the potentially large input content is removed. Recalculated on compress tool use.
+Turn protection, protected tools, and protected file patterns are respected by all strategies.
+
+### Lossless recall (archive + `recall` tool)
+
+Pruning normally destroys information. Here it doesn't: before a tool output is pruned, it is written to a local SQLite database (`.opencode/dcp-governor/archive.db`) and the in-context output is replaced with a stub:
+
+```
+[archived #42: bash — "npm test output" — recall("42") to retrieve]
+```
+
+The model is told about this mechanism in its system prompt, which lets it compress and prune aggressively — anything it later needs is one `recall` call away:
+
+- `recall(id)` — retrieve a specific archived original verbatim
+- `recall(query)` — full-text search (SQLite FTS5) across archived labels and content
+
+Archived rows are deduplicated by `(session_id, call_id)` so re-pruning on every request doesn't grow the database, and old entries are vacuumed after `archive.retentionDays` days (default: 7).
+
+### Context Governor (fallback)
+
+The safety net for when soft measures aren't enough. When `fallback.enabled` is on, the governor measures the rendered context every turn. If it exceeds `hardThreshold` at a safe point (no tools mid-flight):
+
+1. **Capture** — a *Workflow Continuation Contract* is built: objective, current step, active files, git status, and next intended action (derived heuristically from recent messages), and persisted to `.opencode/dcp-governor/`
+2. **Compact** — a native OpenCode compaction is triggered, with the contract injected into the compaction context so the summary preserves workflow state
+3. **Resume** — when `autoResume` is on, the plugin waits for the session to go idle after compaction and dispatches a continuation prompt embedding the contract, so the model picks up exactly where it left off — no human intervention required. A watchdog force-dispatches if the idle event never arrives, with retries on failure. Native post-compaction auto-continue is suppressed when the plugin will resume on its own.
+
+Guard rails: per-session compaction attempt cap (`maxCompactionAttempts`), cooldown turns between compactions, a minimum context floor below which the governor never acts, and a ring-buffer event log (`/dcp governor log`) recording every act/skip/arm/dispatch/retry/watchdog event.
+
+## Tech Stack
+
+- **TypeScript** (strict, ES modules) targeting the [OpenCode plugin API](https://opencode.ai/docs) (`@opencode-ai/plugin` / `@opencode-ai/sdk`)
+- **SQLite with FTS5** for the lossless archive — dual backend: uses `bun:sqlite` when running under Bun (OpenCode's runtime), falls back to `node:sqlite` (`DatabaseSync`) under Node. External-content FTS5 table with insert/delete triggers keeps full-text search in sync; no native npm dependencies.
+- **`@anthropic-ai/tokenizer`** for token counting (prune/compress accounting, governor thresholds)
+- **`jsonc-parser`** for layered config files (`dcp.jsonc` global → custom dir → project)
+- **tsup** (esbuild) bundles to a single `dist/index.js`; `tsc` emits declarations
+- **node:test** + **tsx** for the test suite (190+ tests, TDD throughout)
+- No runtime services: state is per-session in memory, persisted as JSON under `.opencode/dcp-governor/`, archive in SQLite alongside it
+
+## Installation
+
+From source (this fork):
+
+```bash
+git clone https://github.com/transcendencelabs/opencode-plugin-restart.git
+cd opencode-plugin-restart
+npm install
+npm run build
+npm run deploy:local   # copies the bundle to ~/.config/opencode/plugins/
+```
+
+Restart OpenCode after deploying.
 
 ## Configuration
 
@@ -52,7 +113,7 @@ DCP uses its own config file, searched in order:
 2. Custom config directory: `$OPENCODE_CONFIG_DIR/dcp.jsonc` (or `dcp.json`), if `OPENCODE_CONFIG_DIR` is set
 3. Project: `.opencode/dcp.jsonc` (or `dcp.json`) in your project's `.opencode` directory
 
-Each level overrides the previous, so project settings take priority over global. Restart OpenCode after making config changes.
+Each level overrides the previous, so project settings take priority over global. Restart OpenCode after making config changes. A JSON schema (`dcp.schema.json`) validates all keys.
 
 > [!NOTE]
 > If you use models with smaller context windows, such as GitHub Copilot models or local models, lower `compress.minContextLimit` and `compress.maxContextLimit` in your configuration to match the available context.
@@ -239,14 +300,6 @@ DCP provides a `/dcp` slash command:
 - `/dcp fallback resume` — Prints the saved Workflow Continuation Contract from the last governor compaction.
 - `/dcp governor log` — Shows recent governor events (act/skip/arm/dispatch/retry/watchdog).
 
-### Context Governor (fallback)
-
-When `fallback.enabled` is on, DCP monitors the rendered context size each turn. If it exceeds `hardThreshold` at a safe point (no tools running), the governor captures a Workflow Continuation Contract (objective, current step, active files, git status, next intended action), persists it to `.opencode/dcp-governor/`, and triggers a native compaction. After compaction, if `autoResume` is enabled, the plugin dispatches a continuation turn embedding the contract so the model resumes work without manual intervention. Native post-compaction auto-continue is suppressed when the plugin will resume on its own.
-
-### Lossless Recall (archive)
-
-When `archive.enabled` is on, tool outputs removed by pruning are archived to a local SQLite database (`.opencode/dcp-governor/archive.db`) instead of being discarded. Pruned outputs are replaced with a stub like `[archived #42: bash — "npm test output" — recall("42") to retrieve]`, and compression summaries list the archived IDs they cover. The model can retrieve any archived original with the `recall` tool by ID or full-text search. Archived entries are vacuumed after `archive.retentionDays` days.
-
 ### Prompt Overrides
 
 DCP exposes six editable prompts:
@@ -274,6 +327,34 @@ By default, these tools are always protected from pruning:
 The `protectedTools` arrays in `commands` and `strategies` add to this default list.
 
 For the `compress` tool, `compress.protectedTools` ensures specific tool outputs are appended to the compressed summary. By default it includes `task`, `skill`, `todowrite`, and `todoread`.
+
+## Project Layout
+
+```
+index.ts                 Plugin entry: hook registration, tool map (compress/recall), config hook
+lib/
+  hooks.ts               Chat transform pipeline + /dcp command routing + governor integration
+  config.ts              Layered jsonc config: keys, validation, merging, defaults
+  archive/               SQLite archive (db.ts: dual bun/node backend + FTS5; index.ts: handle API)
+  recall/                The recall tool (retrieve by id / FTS query)
+  compress/              Compress tool: range & message modes, pipeline, archive footers
+  strategies/            deduplication, purge-errors, supersede
+  messages/              Message shaping, pruning, nudge injection, token accounting
+  governor/              Threshold evaluation, contract capture/derivation, resume dispatch, event log
+  commands/              /dcp slash command implementations
+  prompts/               System prompt + nudges (user-overridable)
+  state/                 Per-session state, tool cache, persistence
+tests/                   node:test suite (192 tests)
+```
+
+## Development
+
+```bash
+npm test            # run the full test suite
+npm run typecheck   # tsc --noEmit
+npm run build       # bundle to dist/ + emit declarations
+npm run deploy:local # build artifact -> ~/.config/opencode/plugins/
+```
 
 ## Impact on Prompt Caching
 
