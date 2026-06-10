@@ -871,8 +871,8 @@ export const defaultConfig: PluginConfig = {
         automaticStrategies: true,
     },
     turnProtection: {
-        enabled: false,
-        turns: 4,
+        enabled: true,
+        turns: 2,
     },
     experimental: {
         allowSubAgents: false,
@@ -899,7 +899,7 @@ export const defaultConfig: PluginConfig = {
         hardThreshold: "85%",
         targetAfterCompact: "55%",
         minimumPreserveBudget: "25%",
-        maxCompactionAttempts: 1,
+        maxCompactionAttempts: 2,
         cooldownTurns: 4,
         minContextToAct: "60%",
         notify: true,
@@ -909,7 +909,7 @@ export const defaultConfig: PluginConfig = {
     },
     archive: {
         enabled: true,
-        retentionDays: 7,
+        retentionDays: 30,
     },
     strategies: {
         deduplication: {
@@ -927,9 +927,15 @@ export const defaultConfig: PluginConfig = {
                 "git status",
                 "git diff",
                 "git log",
+                "git branch",
+                "git show",
                 "ls",
+                "pwd",
+                "cat",
                 "npm test",
                 "npm run test",
+                "npm run typecheck",
+                "npm run lint",
             ],
         },
     },

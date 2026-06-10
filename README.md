@@ -34,7 +34,7 @@ If you are an AI coding agent asked to install this plugin:
 2. `cd gateframe-context-manager && npm install && npm run build`
 3. `npm run deploy:local` — this copies the built bundle to `~/.config/opencode/plugins/dcp-governor.js` (or `$OPENCODE_CONFIG_DIR/plugins/` if set) and verifies the exports
 4. Tell the user to restart OpenCode
-5. Optional configuration lives in `~/.config/opencode/dcp.jsonc` (created automatically on first run; see the Configuration section below). To enable the emergency Context Governor, set `"fallback": { "enabled": true }`.
+5. Optional configuration lives in `~/.config/opencode/dcp.jsonc` (created automatically on first run; see the Configuration section below). All layers — including the emergency Context Governor — are enabled by default.
 6. The plugin must not run alongside the original `@tarquinen/opencode-dcp` plugin — remove that one first if present.
 
 </details>
@@ -100,7 +100,7 @@ The model is told about this mechanism in its system prompt, which lets it compr
 - `recall(id)` — retrieve a specific archived original verbatim
 - `recall(query)` — full-text search (SQLite FTS5) across archived labels and content
 
-Archived rows are deduplicated by `(session_id, call_id)` so re-pruning on every request doesn't grow the database, and old entries are vacuumed after `archive.retentionDays` days (default: 7).
+Archived rows are deduplicated by `(session_id, call_id)` so re-pruning on every request doesn't grow the database, and old entries are vacuumed after `archive.retentionDays` days (default: 30).
 
 ### Context Governor (fallback)
 
@@ -171,8 +171,8 @@ Each level overrides the previous, so project settings take priority over global
     },
     // Protect from pruning for <turns> message turns past tool invocation
     "turnProtection": {
-        "enabled": false,
-        "turns": 4,
+        "enabled": true,
+        "turns": 2,
     },
     // Experimental settings
     "experimental": {
@@ -260,31 +260,37 @@ Each level overrides the previous, so project settings take priority over global
                 "git status",
                 "git diff",
                 "git log",
+                "git branch",
+                "git show",
                 "ls",
+                "pwd",
+                "cat",
                 "npm test",
                 "npm run test",
+                "npm run typecheck",
+                "npm run lint",
             ],
         },
     },
     // Context Governor: emergency native compaction when the rendered
     // context exceeds a hard threshold
     "fallback": {
-        "enabled": false,
+        "enabled": true,
         // Only native compaction is supported
         "strategy": "compact",
         // Context size that triggers an emergency compaction
         // (absolute tokens or "X%" of the resolved max limit)
         "hardThreshold": "85%",
         // Target context size after compaction
-        "targetAfterCompact": "40%",
+        "targetAfterCompact": "55%",
         // Minimum context a compaction must preserve
-        "minimumPreserveBudget": "20%",
+        "minimumPreserveBudget": "25%",
         // Max governor-initiated compactions per session (0 = no cap)
-        "maxCompactionAttempts": 1,
+        "maxCompactionAttempts": 2,
         // Turns to wait after a compaction before acting again
         "cooldownTurns": 4,
         // Do not act below this context size
-        "minContextToAct": "30%",
+        "minContextToAct": "60%",
         // Show a toast when the governor compacts
         "notify": true,
         // Verbose governor logging (also enables the DCP file logger)
@@ -301,7 +307,7 @@ Each level overrides the previous, so project settings take priority over global
     "archive": {
         "enabled": true,
         // Days to retain archived outputs before vacuuming
-        "retentionDays": 7,
+        "retentionDays": 30,
     },
 }
 ```
