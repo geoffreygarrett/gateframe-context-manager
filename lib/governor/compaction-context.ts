@@ -8,6 +8,11 @@ export interface BuildCompactionInstructionsInput {
     lastContractPath: string | null
     sessionId: string
     rootDir: string
+    derived?: {
+        objective?: string
+        currentStep?: string
+        nextIntendedAction?: string
+    }
 }
 
 const PREAMBLE = [
@@ -39,7 +44,7 @@ const PREAMBLE = [
  * call), so calling it inside the compacting hook is safe.
  */
 export function buildCompactionInstructions(input: BuildCompactionInstructionsInput): string | null {
-    const { fallbackEnabled, lastContractPath, sessionId, rootDir } = input
+    const { fallbackEnabled, lastContractPath, sessionId, rootDir, derived } = input
 
     if (!fallbackEnabled) return null
 
@@ -58,7 +63,7 @@ export function buildCompactionInstructions(input: BuildCompactionInstructionsIn
         contract = captureContract({
             sessionId: sessionId || "unknown",
             rootDir,
-            derived: {},
+            derived: derived ?? {},
         })
         // Persist so the reconciliation block can read this contract back.
         try {

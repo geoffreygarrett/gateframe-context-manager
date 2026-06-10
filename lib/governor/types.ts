@@ -70,6 +70,14 @@ export interface GovernorRuntimeState {
     /** Last known model params, cached during chat-transform for use in the
      *  session.compacted event handler (which has no access to messages). */
     lastDispatchParams: { providerId?: string; modelId?: string } | null
+    /** Heuristically derived contract fields, cached during chat-transform for
+     *  use by capture paths that have no access to messages (compacting hook,
+     *  session.compacted fresh capture). */
+    lastDerivedFields: {
+        objective?: string
+        currentStep?: string
+        nextIntendedAction?: string
+    } | null
     disabledReason: string | null
     /** Armed by session.compacted; the resume prompt is dispatched on the next
      *  session.idle event for the same session (dispatching immediately races
@@ -112,6 +120,7 @@ export function createGovernorRuntimeState(): GovernorRuntimeState {
         pendingResumeDispatch: false,
         lastResumeDispatchedAt: null,
         lastDispatchParams: null,
+        lastDerivedFields: null,
         disabledReason: null,
         resumeArmed: false,
         armedSessionID: null,

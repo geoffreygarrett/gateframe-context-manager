@@ -13,19 +13,28 @@ function mentions(haystack: string, needle: string): boolean {
     return n.length > 0 && h.includes(n)
 }
 
+/** Placeholder fields ("(unknown — ...)") can never appear in a compacted
+ *  summary; checking them would make validation fail constantly. Skip them. */
+function isKnown(value: string | null | undefined): value is string {
+    return !!value && !value.includes("(unknown")
+}
+
 export function validateResume(
     contract: WorkflowContract,
     compactedSummary: string,
 ): ResumeValidation {
     const missing: string[] = []
 
-    if (contract.objective && !mentions(compactedSummary, contract.objective)) {
+    if (isKnown(contract.objective) && !mentions(compactedSummary, contract.objective)) {
         missing.push("objective")
     }
-    if (contract.currentStep && !mentions(compactedSummary, contract.currentStep)) {
+    if (isKnown(contract.currentStep) && !mentions(compactedSummary, contract.currentStep)) {
         missing.push("currentStep")
     }
-    if (contract.nextIntendedAction && !mentions(compactedSummary, contract.nextIntendedAction)) {
+    if (
+        isKnown(contract.nextIntendedAction) &&
+        !mentions(compactedSummary, contract.nextIntendedAction)
+    ) {
         missing.push("nextIntendedAction")
     }
     const failuresPreserved =

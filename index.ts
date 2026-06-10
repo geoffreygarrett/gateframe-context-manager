@@ -82,6 +82,7 @@ const server: Plugin = (async (ctx) => {
                     lastContractPath: state.governor.lastContractPath,
                     sessionId: input.sessionID ?? state.sessionId ?? "unknown",
                     rootDir: ctx.directory,
+                    derived: state.governor.lastDerivedFields ?? {},
                 })
                 if (!instructions) return
                 // A native compaction with workflow instructions is proceeding;

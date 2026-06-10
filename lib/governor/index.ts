@@ -5,12 +5,14 @@ import { countAllMessageTokens, getCurrentTokenUsage, getCurrentParams } from ".
 import { resolveMaxLimit } from "./parse"
 import { evaluateGovernor } from "./threshold"
 import { captureContract, persistContract } from "./contract"
+import { deriveContractFields } from "./derive"
 
 export * from "./types"
 export { parseBudget, resolveMaxLimit } from "./parse"
 export { evaluateGovernor } from "./threshold"
 export { validateResume } from "./resume"
 export { captureContract, persistContract, renderContractMarkdown } from "./contract"
+export { deriveContractFields } from "./derive"
 
 export interface RunGovernorCtx {
     client: any
@@ -88,7 +90,7 @@ export async function runGovernor(ctx: RunGovernorCtx): Promise<void> {
             const contract = captureContract({
                 sessionId: state.sessionId ?? "unknown",
                 rootDir,
-                derived: {}, // v1: conservative defaults; future work enriches this
+                derived: deriveContractFields(messages),
             })
             contractPaths = persistContract(rootDir, contract)
             state.governor.lastContractPath = contractPaths.jsonPath

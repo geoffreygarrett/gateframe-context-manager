@@ -8,6 +8,7 @@ import {
     validateResume,
     resolveMaxLimit,
     parseBudget,
+    deriveContractFields,
 } from "./governor/index"
 import { armResume, tryDispatchResume } from "./governor/resume-dispatch"
 import { captureContract, persistContract } from "./governor/contract"
@@ -146,6 +147,15 @@ export function createChatMessageTransformHandler(
                 providerId: currentParams.providerId,
                 modelId: currentParams.modelId,
             }
+        }
+
+        try {
+            const derived = deriveContractFields(output.messages)
+            if (Object.keys(derived).length > 0) {
+                state.governor.lastDerivedFields = derived
+            }
+        } catch {
+            /* derivation is best-effort */
         }
 
         if (state.governor.pendingCompaction && state.sessionId) {
@@ -448,7 +458,7 @@ export function createEventHandler(
                     contract = captureContract({
                         sessionId: state.sessionId,
                         rootDir: directory,
-                        derived: {},
+                        derived: state.governor.lastDerivedFields ?? {},
                     })
                     persistContract(directory, contract)
                 }
