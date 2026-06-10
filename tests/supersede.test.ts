@@ -47,7 +47,11 @@ test("older read pruned when same file is re-read later", () => {
 test("read pruned when file is later edited", () => {
     const state = buildState([
         { id: "t1", tool: "read", parameters: { filePath: "/src/a.ts" } },
-        { id: "t2", tool: "edit", parameters: { filePath: "/src/a.ts", oldString: "x", newString: "y" } },
+        {
+            id: "t2",
+            tool: "edit",
+            parameters: { filePath: "/src/a.ts", oldString: "x", newString: "y" },
+        },
     ])
     supersede(state, logger, buildConfig(), [])
     assert.equal(state.prune.tools.has("t1"), true)

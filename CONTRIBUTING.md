@@ -1,26 +1,29 @@
-# Contributing to DCP
+# Contributing to Gateframe Context Manager
 
-Thank you for your interest in contributing to Dynamic Context Pruning (DCP)!
+Thank you for your interest in contributing!
+
+This project is a fork of [`@tarquinen/opencode-dcp`](https://github.com/Tarquinen/opencode-dynamic-context-pruning) and is licensed under the **GNU Affero General Public License v3.0 or later (AGPL-3.0-or-later)**.
 
 ## License and Contributions
 
-This project uses the **GNU Affero General Public License v3.0 (AGPL-3.0)**.
-
-### Contribution Agreement
-
-By submitting a Pull Request to this project, you agree that:
-
-1.  Your contributions are licensed under the **AGPL-3.0**.
-2.  You grant the project maintainer(s) a non-exclusive, perpetual, irrevocable, worldwide, royalty-free, transferable license to use, modify, and re-license your contributions under any terms they choose, including commercial or proprietary licenses.
-
-This arrangement ensures the project remains Open Source while providing a path for commercial sustainability.
+By submitting a Pull Request, you agree that your contributions are licensed under **AGPL-3.0-or-later**, the same license as the project ("inbound = outbound"). You retain copyright to your contributions.
 
 ## Getting Started
 
-1.  Fork the repository.
-2.  Create a feature branch.
-3.  Implement your changes and add tests if applicable (please NO AI SLOP).
-4.  Ensure all tests pass and the code is formatted.
-5.  Submit a Pull Request.
+1. Fork the repository.
+2. Create a feature branch.
+3. Implement your changes with tests (`npm test` must pass).
+4. Run `npm run typecheck` and `npm run format`.
+5. Submit a Pull Request.
+
+## Development
+
+```bash
+npm install
+npm test             # node:test suite
+npm run typecheck    # tsc --noEmit
+npm run build        # bundle to dist/
+npm run deploy:local # install the built plugin into ~/.config/opencode/plugins/
+```
 
 We look forward to your contributions!

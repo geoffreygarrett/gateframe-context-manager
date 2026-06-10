@@ -1,24 +1,55 @@
-> **Attribution / Fork Notice**
->
-> This project is a fork of [`@tarquinen/opencode-dcp`](https://github.com/Tarquinen/opencode-dynamic-context-pruning) (Dynamic Context Pruning) by **Tarquinen**, licensed under **AGPL-3.0-or-later**. It extends the original plugin with a **Context Governor** (emergency compaction + automatic workflow resume), a **lossless recall archive** backed by SQLite, and a **supersede** pruning strategy.
-
-# DCP Governor — Context Management for OpenCode
+# Gateframe Context Manager
 
 An [OpenCode](https://opencode.ai) plugin that keeps long coding sessions inside the model's context window — without losing information. It combines model-driven compression, automatic pruning strategies, an emergency compaction governor with automatic workflow resume, and a lossless archive that lets the model retrieve anything that was ever pruned.
 
-![DCP in action](assets/images/dcp-demo9.png)
+> **License & Attribution**
+>
+> - **License:** [AGPL-3.0-or-later](LICENSE) — see [`LICENSE`](LICENSE) and [`NOTICE`](NOTICE)
+> - **Attribution:** This project is a fork of [`@tarquinen/opencode-dcp`](https://github.com/Tarquinen/opencode-dynamic-context-pruning) (Dynamic Context Pruning) by **Tarquinen**
+> - **Modified from** `@tarquinen/opencode-dcp` v3.1.12 on **2026-06-04**, and extended since by Transcendence Labs (Context Governor with auto-resume, lossless SQLite recall archive, supersede pruning strategy)
+> - **Source availability:** the complete corresponding source of this version is always available at <https://github.com/transcendencelabs/gateframe-context-manager>. If you expose this software to users over a network (e.g. through Gateframe or a hosted OpenCode deployment), AGPL §13 requires you to offer those users this source.
+
+![Gateframe Context Manager in action](assets/images/dcp-demo9.png)
+
+## Quick Install (agent-friendly)
+
+Point your coding agent at this repo and tell it to install the plugin, or run:
+
+```bash
+git clone https://github.com/transcendencelabs/gateframe-context-manager.git
+cd gateframe-context-manager
+npm install
+npm run build
+npm run deploy:local   # installs the bundle into ~/.config/opencode/plugins/
+```
+
+Then **restart OpenCode**. Verify by running `/dcp` in a session — it should list the plugin's commands.
+
+<details>
+<summary><strong>Instructions for AI agents</strong> (click to expand)</summary>
+
+If you are an AI coding agent asked to install this plugin:
+
+1. `git clone https://github.com/transcendencelabs/gateframe-context-manager.git` into a workspace directory
+2. `cd gateframe-context-manager && npm install && npm run build`
+3. `npm run deploy:local` — this copies the built bundle to `~/.config/opencode/plugins/dcp-governor.js` (or `$OPENCODE_CONFIG_DIR/plugins/` if set) and verifies the exports
+4. Tell the user to restart OpenCode
+5. Optional configuration lives in `~/.config/opencode/dcp.jsonc` (created automatically on first run; see the Configuration section below). To enable the emergency Context Governor, set `"fallback": { "enabled": true }`.
+6. The plugin must not run alongside the original `@tarquinen/opencode-dcp` plugin — remove that one first if present.
+
+</details>
 
 ## The Big Picture
 
 Long agentic sessions die in one of two ways: they blow past the context window, or they drown in stale noise that degrades the model's attention. This plugin attacks both problems in layers:
 
-| Layer | What it does | When it runs |
-| --- | --- | --- |
-| **Compress tool** | The model itself replaces closed work with dense technical summaries | When the model decides (with nudges from the plugin) |
-| **Pruning strategies** | Deduplication, error purging, and supersede-aware removal of stale tool outputs | Automatically, recalculated on compress |
-| **Lossless archive** | Everything pruned is archived to SQLite and replaced with a recall stub | On every prune |
-| **`recall` tool** | The model retrieves archived originals by ID or full-text search | On demand |
-| **Context Governor** | Emergency native compaction when context exceeds a hard threshold, then automatic resume | As a last-resort fallback |
+| Layer                  | What it does                                                                             | When it runs                                         |
+| ---------------------- | ---------------------------------------------------------------------------------------- | ---------------------------------------------------- |
+| **Compress tool**      | The model itself replaces closed work with dense technical summaries                     | When the model decides (with nudges from the plugin) |
+| **Pruning strategies** | Deduplication, error purging, and supersede-aware removal of stale tool outputs          | Automatically, recalculated on compress              |
+| **Lossless archive**   | Everything pruned is archived to SQLite and replaced with a recall stub                  | On every prune                                       |
+| **`recall` tool**      | The model retrieves archived originals by ID or full-text search                         | On demand                                            |
+| **Context Governor**   | Emergency native compaction when context exceeds a hard threshold, then automatic resume | As a last-resort fallback                            |
 
 Your session history on disk is never modified — the plugin transforms messages in memory just before each request is sent to the LLM.
 
@@ -35,7 +66,7 @@ The plugin hooks OpenCode's chat-message transform. On every request it:
 
 ### Compress
 
-`compress` is a tool exposed to your model that replaces closed, stale conversation content with high-fidelity technical summaries — a smarter version of OpenCode's native compaction. Instead of firing statically when the session hits maximum context (and wiping the whole conversation), the model picks *when* to compress and *which* messages are no longer needed verbatim.
+`compress` is a tool exposed to your model that replaces closed, stale conversation content with high-fidelity technical summaries — a smarter version of OpenCode's native compaction. Instead of firing statically when the session hits maximum context (and wiping the whole conversation), the model picks _when_ to compress and _which_ messages are no longer needed verbatim.
 
 Two modes:
 
@@ -51,8 +82,8 @@ Recalculated when the compress tool runs (so prompt cache is only invalidated al
 - **Deduplication** — repeated tool calls (same tool, same arguments) keep only the most recent output.
 - **Purge errors** — inputs of errored tool calls are pruned after a configurable number of turns (default: 4). Error messages are kept; only the potentially large inputs are removed.
 - **Supersede** — outputs made stale by newer results are pruned:
-  - a `read` of a file is pruned when a later `read`/`edit`/`write` touches the same file
-  - an idempotent bash command (`git status`, `git diff`, `ls`, `npm test`, …) is pruned when the identical command is re-run later
+    - a `read` of a file is pruned when a later `read`/`edit`/`write` touches the same file
+    - an idempotent bash command (`git status`, `git diff`, `ls`, `npm test`, …) is pruned when the identical command is re-run later
 
 Turn protection, protected tools, and protected file patterns are respected by all strategies.
 
@@ -75,7 +106,7 @@ Archived rows are deduplicated by `(session_id, call_id)` so re-pruning on every
 
 The safety net for when soft measures aren't enough. When `fallback.enabled` is on, the governor measures the rendered context every turn. If it exceeds `hardThreshold` at a safe point (no tools mid-flight):
 
-1. **Capture** — a *Workflow Continuation Contract* is built: objective, current step, active files, git status, and next intended action (derived heuristically from recent messages), and persisted to `.opencode/dcp-governor/`
+1. **Capture** — a _Workflow Continuation Contract_ is built: objective, current step, active files, git status, and next intended action (derived heuristically from recent messages), and persisted to `.opencode/dcp-governor/`
 2. **Compact** — a native OpenCode compaction is triggered, with the contract injected into the compaction context so the summary preserves workflow state
 3. **Resume** — when `autoResume` is on, the plugin waits for the session to go idle after compaction and dispatches a continuation prompt embedding the contract, so the model picks up exactly where it left off — no human intervention required. A watchdog force-dispatches if the idle event never arrives, with retries on failure. Native post-compaction auto-continue is suppressed when the plugin will resume on its own.
 
@@ -91,23 +122,9 @@ Guard rails: per-session compaction attempt cap (`maxCompactionAttempts`), coold
 - **node:test** + **tsx** for the test suite (190+ tests, TDD throughout)
 - No runtime services: state is per-session in memory, persisted as JSON under `.opencode/dcp-governor/`, archive in SQLite alongside it
 
-## Installation
-
-From source (this fork):
-
-```bash
-git clone https://github.com/transcendencelabs/opencode-plugin-restart.git
-cd opencode-plugin-restart
-npm install
-npm run build
-npm run deploy:local   # copies the bundle to ~/.config/opencode/plugins/
-```
-
-Restart OpenCode after deploying.
-
 ## Configuration
 
-DCP uses its own config file, searched in order:
+The plugin uses its own config file (kept as `dcp.jsonc` for compatibility with the upstream plugin), searched in order:
 
 1. Global: `~/.config/opencode/dcp.jsonc` (or `dcp.json`), created automatically on first run
 2. Custom config directory: `$OPENCODE_CONFIG_DIR/dcp.jsonc` (or `dcp.json`), if `OPENCODE_CONFIG_DIR` is set
@@ -126,7 +143,7 @@ Each level overrides the previous, so project settings take priority over global
 
 ```jsonc
 {
-    "$schema": "https://raw.githubusercontent.com/Opencode-DCP/opencode-dynamic-context-pruning/master/dcp.schema.json",
+    "$schema": "https://raw.githubusercontent.com/transcendencelabs/gateframe-context-manager/master/dcp.schema.json",
     // Enable or disable the plugin
     "enabled": true,
     // Automatically update npm-installed DCP when a newer npm latest is available.
@@ -239,7 +256,14 @@ Each level overrides the previous, so project settings take priority over global
             "enabled": true,
             // Bash command prefixes considered idempotent; older identical
             // commands are pruned when re-run. Replaces this list when set.
-            "idempotentPrefixes": ["git status", "git diff", "git log", "ls", "npm test", "npm run test"],
+            "idempotentPrefixes": [
+                "git status",
+                "git diff",
+                "git log",
+                "ls",
+                "npm test",
+                "npm run test",
+            ],
         },
     },
     // Context Governor: emergency native compaction when the rendered
@@ -286,7 +310,7 @@ Each level overrides the previous, so project settings take priority over global
 
 ### Commands
 
-DCP provides a `/dcp` slash command:
+The plugin provides a `/dcp` slash command:
 
 - `/dcp` — Shows available DCP commands
 - `/dcp context` — Shows a breakdown of your current session's token usage by category (system, user, assistant, tools, etc.) and how much has been saved through pruning.
@@ -302,7 +326,7 @@ DCP provides a `/dcp` slash command:
 
 ### Prompt Overrides
 
-DCP exposes six editable prompts:
+The plugin exposes six editable prompts:
 
 - `system`
 - `compress-range`
@@ -356,20 +380,31 @@ npm run build       # bundle to dist/ + emit declarations
 npm run deploy:local # build artifact -> ~/.config/opencode/plugins/
 ```
 
+See [`CONTRIBUTING.md`](CONTRIBUTING.md) for contribution guidelines.
+
+> **Naming note:** user-facing identifiers are kept from the upstream plugin for compatibility — the config file is `dcp.jsonc`, slash commands live under `/dcp`, and per-project state is stored in `.opencode/dcp-governor/`.
+
 ## Impact on Prompt Caching
 
-LLM providers cache prompts based on exact prefix matching. When DCP prunes content, it changes messages, which invalidates cached prefixes from that point forward.
+LLM providers cache prompts based on exact prefix matching. When the plugin prunes content, it changes messages, which invalidates cached prefixes from that point forward.
 
 **Trade-off:** You lose some cache reads but gain token savings from reduced context size and fewer hallucinations from stale context. In most cases, especially in long sessions, the savings outweigh the cache miss cost.
 
 > [!NOTE]
-> In testing, cache hit rates were approximately 85% with DCP vs 90% without.
+> In testing, cache hit rates were approximately 85% with the plugin vs 90% without.
 
 **No impact for:**
 
 - **Request-based billing** — Providers like GitHub Copilot that charge per request, not tokens.
 - **Uniform token pricing** — Providers like Cerebras that bill cached and uncached tokens at the same rate.
 
-## License
+## License & Compliance
 
-AGPL-3.0-or-later
+This project is licensed under the **GNU Affero General Public License v3.0 or later** ([AGPL-3.0-or-later](LICENSE)).
+
+- Full license text: [`LICENSE`](LICENSE)
+- Attribution and modification notice: [`NOTICE`](NOTICE)
+- Original work: [`@tarquinen/opencode-dcp`](https://github.com/Tarquinen/opencode-dynamic-context-pruning) by Tarquinen (AGPL-3.0-or-later)
+- Modified from upstream v3.1.12 on 2026-06-04 by Transcendence Labs
+
+If you make this software's functionality available to users over a network (for example via Gateframe or a hosted OpenCode service), AGPL §13 requires that you offer those users the Corresponding Source. The source for this version is published at <https://github.com/transcendencelabs/gateframe-context-manager>; if you modify it, you must publish your modified source as well.

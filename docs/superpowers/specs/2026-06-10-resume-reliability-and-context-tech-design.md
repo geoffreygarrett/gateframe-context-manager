@@ -57,8 +57,8 @@ Status: Approved
   `[archived #42: bash output — "npm test, 14 failures" — recall("42")]`.
   Compress summaries get a footer listing covered archive IDs.
 - **`recall` tool:** registered next to `compress`:
-  - `recall({ id })` → exact archived content.
-  - `recall({ query })` → FTS5 search, top matches with IDs/labels.
+    - `recall({ id })` → exact archived content.
+    - `recall({ query })` → FTS5 search, top matches with IDs/labels.
 - **Single choke point:** `archiveBeforeDiscard()` helper used by dedup,
   purge-errors, supersede, and the compress tool, so every destructive
   operation is recoverable.
@@ -83,11 +83,11 @@ New automatic strategy `supersede` (default on):
 ### 4. Hygiene
 
 - **Contract derivation (heuristic, no LLM):**
-  - `objective` — last substantive user message (~200 chars).
-  - `currentStep` — most recent assistant text + last-turn tool calls.
-  - `nextIntendedAction` — last pending/in_progress todo if present, else
-    trailing assistant sentence.
-  - `validateResume`: skip fields still `(unknown)` instead of failing them.
+    - `objective` — last substantive user message (~200 chars).
+    - `currentStep` — most recent assistant text + last-turn tool calls.
+    - `nextIntendedAction` — last pending/in_progress todo if present, else
+      trailing assistant sentence.
+    - `validateResume`: skip fields still `(unknown)` instead of failing them.
 - **Config/schema:** add `fallback.autoResume` to VALID_CONFIG_KEYS; add
   `fallback`, `archive`, `strategies.supersede` to `dcp.schema.json` and
   README.

@@ -51,10 +51,7 @@ test("collectArchivedIds returns empty for plain outputs", () => {
 
 test("appendArchiveFooter appends ids footer", () => {
     const result = appendArchiveFooter("Summary text.", [7, 11])
-    assert.equal(
-        result,
-        'Summary text.\n\n[Archived originals: #7, #11 — recall(id) to retrieve]',
-    )
+    assert.equal(result, "Summary text.\n\n[Archived originals: #7, #11 — recall(id) to retrieve]")
 })
 
 test("appendArchiveFooter is a no-op for empty ids", () => {

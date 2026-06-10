@@ -1,0 +1,44 @@
+Gateframe Context Manager
+Copyright (C) 2026 Transcendence Labs
+
+This product is a modified version of:
+
+    Dynamic Context Pruning (DCP) — @tarquinen/opencode-dcp
+    https://github.com/Tarquinen/opencode-dynamic-context-pruning
+    Copyright (C) tarquinen (Dan Smolsky)
+    Licensed under AGPL-3.0-or-later
+
+Modified from @tarquinen/opencode-dcp version 3.1.12 on 2026-06-04,
+and subsequently extended by Transcendence Labs.
+
+Summary of modifications (see git history for full detail):
+  - Context Governor: emergency native compaction when the rendered
+    context exceeds a hard threshold, with Workflow Continuation
+    Contract capture and automatic resume dispatch after compaction
+  - Lossless recall archive: pruned tool outputs are stored in a local
+    SQLite (FTS5) database and replaced with recall stubs; a `recall`
+    tool retrieves originals by id or full-text search
+  - Supersede pruning strategy: removes tool outputs made stale by
+    newer reads/writes of the same file or re-runs of idempotent
+    commands
+  - Configuration, schema, logging, and documentation changes
+    supporting the above
+
+License
+-------
+This program is free software: you can redistribute it and/or modify it
+under the terms of the GNU Affero General Public License as published
+by the Free Software Foundation, either version 3 of the License, or
+(at your option) any later version. See the LICENSE file for the full
+license text.
+
+Source availability (AGPL section 13)
+-------------------------------------
+If you run a modified version of this software and make its
+functionality available to users over a network (for example through
+Gateframe, OpenCode, or any hosted service), you must offer those
+users access to the Corresponding Source of your modified version.
+
+The complete corresponding source for this version is available at:
+
+    https://github.com/transcendencelabs/gateframe-context-manager

@@ -5,11 +5,7 @@ import { mkdtempSync, existsSync, rmSync } from "node:fs"
 import { join } from "node:path"
 import { tmpdir } from "node:os"
 
-import {
-    createArchive,
-    buildStub,
-    type ArchiveHandle,
-} from "../lib/archive/index"
+import { createArchive, buildStub, type ArchiveHandle } from "../lib/archive/index"
 
 function tempRoot(): string {
     return mkdtempSync(join(tmpdir(), "dcp-archive-test-"))

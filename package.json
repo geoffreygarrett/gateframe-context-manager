@@ -1,9 +1,9 @@
 {
     "$schema": "https://json.schemastore.org/package.json",
-    "name": "opencode-dcp-governor",
+    "name": "gateframe-context-manager",
     "version": "0.1.0",
     "type": "module",
-    "description": "OpenCode plugin that optimizes token usage by pruning obsolete tool outputs from conversation context",
+    "description": "Gateframe Context Manager: OpenCode plugin for layered context management - model-driven compression, supersede pruning, lossless SQLite recall archive, and an emergency compaction governor with automatic workflow resume. Fork of @tarquinen/opencode-dcp.",
     "main": "./dist/index.js",
     "types": "./dist/index.d.ts",
     "exports": {
@@ -33,21 +33,26 @@
     "keywords": [
         "opencode",
         "opencode-plugin",
+        "gateframe",
         "plugin",
         "context",
         "pruning",
+        "compression",
         "optimization",
         "tokens"
     ],
     "repository": {
         "type": "git",
-        "url": "git+https://github.com/Tarquinen/opencode-dynamic-context-pruning.git"
+        "url": "git+https://github.com/transcendencelabs/gateframe-context-manager.git"
     },
     "bugs": {
-        "url": "https://github.com/Tarquinen/opencode-dynamic-context-pruning/issues"
+        "url": "https://github.com/transcendencelabs/gateframe-context-manager/issues"
     },
-    "homepage": "https://github.com/Tarquinen/opencode-dynamic-context-pruning#readme",
-    "author": "tarquinen",
+    "homepage": "https://github.com/transcendencelabs/gateframe-context-manager#readme",
+    "author": "Transcendence Labs",
+    "contributors": [
+        "tarquinen (original author of @tarquinen/opencode-dcp)"
+    ],
     "license": "AGPL-3.0-or-later",
     "peerDependencies": {
         "@opencode-ai/plugin": ">=1.4.3"
@@ -68,6 +73,7 @@
     "files": [
         "dist/",
         "README.md",
-        "LICENSE"
+        "LICENSE",
+        "NOTICE"
     ]
 }

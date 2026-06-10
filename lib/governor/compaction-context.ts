@@ -43,7 +43,9 @@ const PREAMBLE = [
  * captureContract is cheap (git status/diff + conservative defaults, no LLM
  * call), so calling it inside the compacting hook is safe.
  */
-export function buildCompactionInstructions(input: BuildCompactionInstructionsInput): string | null {
+export function buildCompactionInstructions(
+    input: BuildCompactionInstructionsInput,
+): string | null {
     const { fallbackEnabled, lastContractPath, sessionId, rootDir, derived } = input
 
     if (!fallbackEnabled) return null

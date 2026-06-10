@@ -8,13 +8,22 @@ function makeConfig(fallback: Record<string, unknown>): PluginConfig {
 }
 
 test("suppresses native auto-continue when fallback enabled and autoResume on", () => {
-    assert.equal(shouldSuppressNativeAutocontinue(makeConfig({ enabled: true, autoResume: true })), true)
+    assert.equal(
+        shouldSuppressNativeAutocontinue(makeConfig({ enabled: true, autoResume: true })),
+        true,
+    )
 })
 
 test("does NOT suppress when autoResume is off", () => {
-    assert.equal(shouldSuppressNativeAutocontinue(makeConfig({ enabled: true, autoResume: false })), false)
+    assert.equal(
+        shouldSuppressNativeAutocontinue(makeConfig({ enabled: true, autoResume: false })),
+        false,
+    )
 })
 
 test("does NOT suppress when fallback disabled", () => {
-    assert.equal(shouldSuppressNativeAutocontinue(makeConfig({ enabled: false, autoResume: true })), false)
+    assert.equal(
+        shouldSuppressNativeAutocontinue(makeConfig({ enabled: false, autoResume: true })),
+        false,
+    )
 })

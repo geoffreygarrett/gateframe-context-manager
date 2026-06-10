@@ -15,6 +15,7 @@
 ### Task 1: Resume arm/dispatch state machine (core pause fix)
 
 **Files:**
+
 - Modify: `lib/governor/types.ts` (GovernorRuntimeState: add armed-state fields)
 - Modify: `lib/governor/resume-dispatch.ts` (add arm/disarm/retry/watchdog)
 - Modify: `lib/hooks.ts` (event handler: arm on session.compacted, dispatch on session.idle)
@@ -25,21 +26,21 @@
 
 ```typescript
 // added to GovernorRuntimeState in lib/governor/types.ts
-resumeArmed: boolean              // armed by compaction, waiting for idle
-armedSessionID: string | null     // session the arm belongs to
-resumeRetriesLeft: number         // retries remaining for the current cycle
+resumeArmed: boolean // armed by compaction, waiting for idle
+armedSessionID: string | null // session the arm belongs to
+resumeRetriesLeft: number // retries remaining for the current cycle
 watchdogTimer: ReturnType<typeof setTimeout> | null
 ```
 
 - [ ] **Step 1: Write failing tests** — replace the "dispatches resume on session.compacted" test family in `tests/governor-event-resume.test.ts`:
-  - `session.compacted` alone does NOT call client.session.prompt; it sets `state.governor.resumeArmed === true` and `armedSessionID`.
-  - `session.compacted` followed by `session.idle` (same sessionID) calls prompt exactly once with the contract text; `resumeArmed` false afterwards.
-  - `session.idle` without prior compacted event → no prompt.
-  - `session.idle` for a DIFFERENT sessionID → no prompt, stays armed.
-  - duplicate `session.idle` after dispatch → still one prompt total.
-  - prompt rejection → resumeArmed restored, retry scheduled; after a later `session.idle` the prompt is attempted again (use fake timers or `retryDelayMs: 0` injection).
-  - `autoResume: false` → compacted does not arm.
-  - subagent/other-session compacted (event sessionID !== state.sessionId) → does not arm.
+    - `session.compacted` alone does NOT call client.session.prompt; it sets `state.governor.resumeArmed === true` and `armedSessionID`.
+    - `session.compacted` followed by `session.idle` (same sessionID) calls prompt exactly once with the contract text; `resumeArmed` false afterwards.
+    - `session.idle` without prior compacted event → no prompt.
+    - `session.idle` for a DIFFERENT sessionID → no prompt, stays armed.
+    - duplicate `session.idle` after dispatch → still one prompt total.
+    - prompt rejection → resumeArmed restored, retry scheduled; after a later `session.idle` the prompt is attempted again (use fake timers or `retryDelayMs: 0` injection).
+    - `autoResume: false` → compacted does not arm.
+    - subagent/other-session compacted (event sessionID !== state.sessionId) → does not arm.
 - [ ] **Step 2: Run tests, verify the new ones fail** — `npm test` (existing "dispatches on compacted" tests will also fail → update them as part of Step 1).
 - [ ] **Step 3: Implement** — in `resume-dispatch.ts` add `armResume(state, sessionID, contract)` (stores contract on state or path), `tryDispatchResume(input)` (the current dispatchResume body + rollback on .catch: `resumeArmed = true` restore, decrement `resumeRetriesLeft`, schedule retry via setTimeout when > 0), and `startResumeWatchdog(input, ms = 20000)` storing the timer handle. In `hooks.ts` event handler: on `session.compacted` (and only when `event.properties.sessionID === state.sessionId`) load/capture contract, arm, start watchdog; on `session.idle` with matching sessionID and `resumeArmed`, call `tryDispatchResume`, clear watchdog. In `governor/index.ts` PATH A, arming replaces the bare `pendingResumeDispatch = false` reset.
 - [ ] **Step 4: Run full suite green** — `npm test`.
@@ -48,6 +49,7 @@ watchdogTimer: ReturnType<typeof setTimeout> | null
 ### Task 2: Contract derivation heuristics + validateResume skip-unknown
 
 **Files:**
+
 - Create: `lib/governor/derive.ts` (+ `tests/governor-derive.test.ts`)
 - Modify: `lib/governor/resume.ts` (skip `(unknown` fields)
 - Modify: `lib/governor/index.ts`, `lib/hooks.ts`, `lib/governor/compaction-context.ts` (pass derived from messages)
@@ -61,6 +63,7 @@ watchdogTimer: ReturnType<typeof setTimeout> | null
 ### Task 3: Archive storage (dual sqlite backend) + archiveBeforeDiscard
 
 **Files:**
+
 - Create: `lib/archive/db.ts`, `lib/archive/index.ts` (+ `tests/archive.test.ts`)
 - Modify: `lib/config.ts` (archive config keys), `lib/state/types.ts` (archive handle on state)
 
@@ -88,6 +91,7 @@ API: `archiveContent({sessionId, callId, messageId, tool, label, content}) → n
 ### Task 4: Wire archive into prune/compress (stubs) + system prompt note
 
 **Files:**
+
 - Modify: `lib/messages/prune.ts` (pruneToolOutputs: archive then stub), `lib/compress/range.ts` + `lib/compress/message.ts` (summary footer with archive ids), `lib/prompts/system.ts` (recall paragraph)
 - Test: `tests/prune-archive.test.ts`
 
@@ -100,6 +104,7 @@ API: `archiveContent({sessionId, callId, messageId, tool, label, content}) → n
 ### Task 5: recall tool
 
 **Files:**
+
 - Create: `lib/recall/index.ts` (+ `tests/recall-tool.test.ts`)
 - Modify: `index.ts` (register tool when archive enabled), `lib/config.ts` config plumbing if needed
 
@@ -112,6 +117,7 @@ API: `archiveContent({sessionId, callId, messageId, tool, label, content}) → n
 ### Task 6: Supersede strategy
 
 **Files:**
+
 - Create: `lib/strategies/supersede.ts` (+ `tests/supersede.test.ts`)
 - Modify: `lib/strategies/index.ts` (export + call site where dedup/purge run), `lib/config.ts` (strategies.supersede keys)
 
@@ -126,18 +132,19 @@ Rules (operates on state.toolParameters like dedup): a `read` tool call is super
 ### Task 7: Config/schema/logging/observability/dead-config
 
 **Files:**
+
 - Modify: `lib/config.ts`, `dcp.schema.json`, `README.md`, `lib/logger.ts` or governor logger wiring in `index.ts`, `lib/commands/fallback.ts` + `lib/commands/index.ts` + `lib/hooks.ts` (governor log command), `lib/governor/types.ts` (event ring buffer), `lib/governor/index.ts` (maxCompactionAttempts cap)
 - Test: `tests/config-auto-resume.test.ts` (extend), `tests/governor-log.test.ts`
 
 - [ ] **Step 1: Failing tests** — `fallback.autoResume` accepted without unknown-key warning; `archive.*`/`strategies.supersede.*` keys accepted; `preserveTags` now REJECTED as unknown (removed); governor event ring buffer records arm/dispatch/retry/watchdog entries (cap 50); `maxCompactionAttempts:1` → second governor PATH A act in same session skips with reason; `/dcp governor log` handler prints buffer entries.
 - [ ] **Step 2: Verify fail.**
 - [ ] **Step 3: Implement** —
-  - VALID_CONFIG_KEYS: add `fallback.autoResume`, `archive`, `archive.enabled`, `archive.retentionDays`, `strategies.supersede`, `.enabled`, `.idempotentPrefixes`; remove `fallback.preserveTags` (and its validation + DEFAULT_CONFIG entry + copy at merge).
-  - `dcp.schema.json`: add full `fallback` (incl. autoResume, minus preserveTags), `archive`, `strategies.supersede` sections.
-  - Logger: `new Logger(config.debug || config.fallback.debug)` in `index.ts` (governor logging works with user's current `fallback.debug: true`).
-  - Ring buffer: `governorLog: {at: number; event: string; detail?: string}[]` on GovernorRuntimeState; push from arm/dispatch/retry/watchdog/act/skip sites; `/dcp governor log` subcommand in hooks command handler + `handleGovernorLogCommand` in commands.
-  - `maxCompactionAttempts`: counter `compactionAttempts` on GovernorRuntimeState; PATH A skips when `>= maxCompactionAttempts` with toast.
-  - README: document fallback (incl. autoResume), archive, supersede, recall, `/dcp governor log`.
+    - VALID_CONFIG_KEYS: add `fallback.autoResume`, `archive`, `archive.enabled`, `archive.retentionDays`, `strategies.supersede`, `.enabled`, `.idempotentPrefixes`; remove `fallback.preserveTags` (and its validation + DEFAULT_CONFIG entry + copy at merge).
+    - `dcp.schema.json`: add full `fallback` (incl. autoResume, minus preserveTags), `archive`, `strategies.supersede` sections.
+    - Logger: `new Logger(config.debug || config.fallback.debug)` in `index.ts` (governor logging works with user's current `fallback.debug: true`).
+    - Ring buffer: `governorLog: {at: number; event: string; detail?: string}[]` on GovernorRuntimeState; push from arm/dispatch/retry/watchdog/act/skip sites; `/dcp governor log` subcommand in hooks command handler + `handleGovernorLogCommand` in commands.
+    - `maxCompactionAttempts`: counter `compactionAttempts` on GovernorRuntimeState; PATH A skips when `>= maxCompactionAttempts` with toast.
+    - README: document fallback (incl. autoResume), archive, supersede, recall, `/dcp governor log`.
 - [ ] **Step 4: Suite green.**
 - [ ] **Step 5: Commit** — `feat(config): schema+keys for fallback/archive/supersede, governor log, maxCompactionAttempts; remove preserveTags`
 

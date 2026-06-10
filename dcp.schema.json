@@ -1,8 +1,8 @@
 {
     "$schema": "http://json-schema.org/draft-07/schema#",
-    "$id": "https://raw.githubusercontent.com/Opencode-DCP/opencode-dynamic-context-pruning/master/dcp.schema.json",
-    "title": "DCP Plugin Configuration",
-    "description": "Configuration schema for the OpenCode Dynamic Context Pruning plugin",
+    "$id": "https://raw.githubusercontent.com/transcendencelabs/gateframe-context-manager/master/dcp.schema.json",
+    "title": "Gateframe Context Manager Configuration",
+    "description": "Configuration schema for the Gateframe Context Manager OpenCode plugin (fork of Dynamic Context Pruning)",
     "type": "object",
     "additionalProperties": false,
     "properties": {

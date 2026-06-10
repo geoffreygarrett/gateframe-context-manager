@@ -40,10 +40,7 @@ export interface DispatchResumeInput {
     logger: Logger
     config: PluginConfig
     contract: WorkflowContract
-    params:
-        | { providerId?: string; modelId?: string }
-        | null
-        | undefined
+    params: { providerId?: string; modelId?: string } | null | undefined
 }
 
 const DEFAULT_WATCHDOG_MS = 20_000
@@ -109,7 +106,9 @@ export function dispatchResume(input: DispatchResumeInput): boolean {
                     delay,
                 })
             } else {
-                logger.error("[governor] auto-resume exhausted retries; session may need manual continue")
+                logger.error(
+                    "[governor] auto-resume exhausted retries; session may need manual continue",
+                )
             }
         })
 
@@ -122,9 +121,7 @@ export function dispatchResume(input: DispatchResumeInput): boolean {
  * the still-busy session and strands the prompt). A watchdog force-dispatches
  * if no idle event arrives.
  */
-export function armResume(
-    input: DispatchResumeInput & { sessionID: string },
-): void {
+export function armResume(input: DispatchResumeInput & { sessionID: string }): void {
     const { state, config, logger } = input
     if (!config.fallback.autoResume) return
 
@@ -139,8 +136,14 @@ export function armResume(
     const watchdogMs = config.fallback.resumeWatchdogMs ?? DEFAULT_WATCHDOG_MS
     const timer = setTimeout(() => {
         if (!state.governor.resumeArmed) return
-        logger.warn("[governor] resume watchdog fired (no session.idle observed); dispatching anyway")
-        recordGovernorEvent(state.governor, "watchdog", "no session.idle observed; force-dispatching")
+        logger.warn(
+            "[governor] resume watchdog fired (no session.idle observed); dispatching anyway",
+        )
+        recordGovernorEvent(
+            state.governor,
+            "watchdog",
+            "no session.idle observed; force-dispatching",
+        )
         tryDispatchResume(input)
     }, watchdogMs)
     // Do not hold the process open for the watchdog.
