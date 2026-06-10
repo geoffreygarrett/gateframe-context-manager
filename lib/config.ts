@@ -46,6 +46,11 @@ export interface PurgeErrors {
     protectedTools: string[]
 }
 
+export interface Supersede {
+    enabled: boolean
+    idempotentPrefixes: string[]
+}
+
 export interface TurnProtection {
     enabled: boolean
     turns: number
@@ -78,6 +83,7 @@ export interface PluginConfig {
     strategies: {
         deduplication: Deduplication
         purgeErrors: PurgeErrors
+        supersede: Supersede
     }
 }
 
@@ -158,6 +164,9 @@ export const VALID_CONFIG_KEYS = new Set([
     "strategies.purgeErrors.enabled",
     "strategies.purgeErrors.turns",
     "strategies.purgeErrors.protectedTools",
+    "strategies.supersede",
+    "strategies.supersede.enabled",
+    "strategies.supersede.idempotentPrefixes",
 ])
 
 function getConfigKeyPaths(obj: Record<string, any>, prefix = ""): string[] {
@@ -765,6 +774,29 @@ export function validateConfigTypes(config: Record<string, any>): ValidationErro
                 })
             }
         }
+
+        if (strategies.supersede) {
+            if (
+                strategies.supersede.enabled !== undefined &&
+                typeof strategies.supersede.enabled !== "boolean"
+            ) {
+                errors.push({
+                    key: "strategies.supersede.enabled",
+                    expected: "boolean",
+                    actual: typeof strategies.supersede.enabled,
+                })
+            }
+            if (
+                strategies.supersede.idempotentPrefixes !== undefined &&
+                !Array.isArray(strategies.supersede.idempotentPrefixes)
+            ) {
+                errors.push({
+                    key: "strategies.supersede.idempotentPrefixes",
+                    expected: "string[]",
+                    actual: typeof strategies.supersede.idempotentPrefixes,
+                })
+            }
+        }
     }
 
     const archive = config.archive
@@ -906,6 +938,17 @@ export const defaultConfig: PluginConfig = {
             turns: 4,
             protectedTools: [],
         },
+        supersede: {
+            enabled: true,
+            idempotentPrefixes: [
+                "git status",
+                "git diff",
+                "git log",
+                "ls",
+                "npm test",
+                "npm run test",
+            ],
+        },
     },
 }
 
@@ -1034,6 +1077,14 @@ function mergeStrategies(
                     ...(override.purgeErrors?.protectedTools ?? []),
                 ]),
             ],
+        },
+        supersede: {
+            enabled: override.supersede?.enabled ?? base.supersede.enabled,
+            // Override replaces defaults entirely when provided (so users can
+            // opt out of default prefixes); otherwise keep base list.
+            idempotentPrefixes: override.supersede?.idempotentPrefixes
+                ? [...override.supersede.idempotentPrefixes]
+                : [...base.supersede.idempotentPrefixes],
         },
     }
 }
@@ -1170,6 +1221,10 @@ function deepCloneConfig(config: PluginConfig): PluginConfig {
             deduplication: {
                 ...config.strategies.deduplication,
                 protectedTools: [...config.strategies.deduplication.protectedTools],
+            },
+            supersede: {
+                ...config.strategies.supersede,
+                idempotentPrefixes: [...config.strategies.supersede.idempotentPrefixes],
             },
             purgeErrors: {
                 ...config.strategies.purgeErrors,
