@@ -172,6 +172,51 @@ Each level overrides the previous, so project settings take priority over global
             // Additional tools to protect from pruning
             "protectedTools": [],
         },
+        // Prune tool outputs superseded by newer results
+        // (re-reads of the same file, repeated idempotent commands)
+        "supersede": {
+            "enabled": true,
+            // Bash command prefixes considered idempotent; older identical
+            // commands are pruned when re-run. Replaces this list when set.
+            "idempotentPrefixes": ["git status", "git diff", "git log", "ls", "npm test", "npm run test"],
+        },
+    },
+    // Context Governor: emergency native compaction when the rendered
+    // context exceeds a hard threshold
+    "fallback": {
+        "enabled": false,
+        // Only native compaction is supported
+        "strategy": "compact",
+        // Context size that triggers an emergency compaction
+        // (absolute tokens or "X%" of the resolved max limit)
+        "hardThreshold": "85%",
+        // Target context size after compaction
+        "targetAfterCompact": "40%",
+        // Minimum context a compaction must preserve
+        "minimumPreserveBudget": "20%",
+        // Max governor-initiated compactions per session (0 = no cap)
+        "maxCompactionAttempts": 1,
+        // Turns to wait after a compaction before acting again
+        "cooldownTurns": 4,
+        // Do not act below this context size
+        "minContextToAct": "30%",
+        // Show a toast when the governor compacts
+        "notify": true,
+        // Verbose governor logging (also enables the DCP file logger)
+        "debug": false,
+        // Custom prompt prepended to the native compaction request
+        "customCompactionPrompt": null,
+        // Automatically dispatch a continuation turn (with the saved
+        // Workflow Continuation Contract) after an emergency compaction
+        "autoResume": true,
+    },
+    // Lossless recall: pruned tool outputs are archived to a local SQLite
+    // database (.opencode/dcp-governor/archive.db) and can be retrieved
+    // with the `recall` tool
+    "archive": {
+        "enabled": true,
+        // Days to retain archived outputs before vacuuming
+        "retentionDays": 7,
     },
 }
 ```
@@ -190,6 +235,17 @@ DCP provides a `/dcp` slash command:
 - `/dcp compress [focus]` — Trigger a single compress tool execution. Optional focus text directs what content to compress, following the active `compress.mode`.
 - `/dcp decompress <n>` — Restore a specific active compression by ID (for example `/dcp decompress 2`). Running without an argument shows available compression IDs, token sizes, and topics.
 - `/dcp recompress <n>` — Re-apply a user-decompressed compression by ID (for example `/dcp recompress 2`). Running without an argument shows recompressible IDs, token sizes, and topics.
+- `/dcp fallback stats` — Shows Context Governor configuration and runtime state (thresholds, cooldown, last reclaim).
+- `/dcp fallback resume` — Prints the saved Workflow Continuation Contract from the last governor compaction.
+- `/dcp governor log` — Shows recent governor events (act/skip/arm/dispatch/retry/watchdog).
+
+### Context Governor (fallback)
+
+When `fallback.enabled` is on, DCP monitors the rendered context size each turn. If it exceeds `hardThreshold` at a safe point (no tools running), the governor captures a Workflow Continuation Contract (objective, current step, active files, git status, next intended action), persists it to `.opencode/dcp-governor/`, and triggers a native compaction. After compaction, if `autoResume` is enabled, the plugin dispatches a continuation turn embedding the contract so the model resumes work without manual intervention. Native post-compaction auto-continue is suppressed when the plugin will resume on its own.
+
+### Lossless Recall (archive)
+
+When `archive.enabled` is on, tool outputs removed by pruning are archived to a local SQLite database (`.opencode/dcp-governor/archive.db`) instead of being discarded. Pruned outputs are replaced with a stub like `[archived #42: bash — "npm test output" — recall("42") to retrieve]`, and compression summaries list the archived IDs they cover. The model can retrieve any archived original with the `recall` tool by ID or full-text search. Archived entries are vacuumed after `archive.retentionDays` days.
 
 ### Prompt Overrides
 

@@ -42,6 +42,7 @@ import {
     handleDecompressCommand,
     handleFallbackResumeCommand,
     handleFallbackStatsCommand,
+    handleGovernorLogCommand,
     handleHelpCommand,
     handleManualToggleCommand,
     handleManualTriggerCommand,
@@ -398,6 +399,19 @@ export function createCommandExecuteHandler(
                 if (subArgs[0]?.toLowerCase() === "resume") {
                     await handleFallbackResumeCommand(commandCtx)
                     throw new Error("__DCP_FALLBACK_RESUME_HANDLED__")
+                }
+                if (subArgs[0]?.toLowerCase() === "log") {
+                    await handleGovernorLogCommand(commandCtx)
+                    throw new Error("__DCP_GOVERNOR_LOG_HANDLED__")
+                }
+                await handleFallbackStatsCommand(commandCtx)
+                throw new Error("__DCP_FALLBACK_STATS_HANDLED__")
+            }
+
+            if (subcommand === "governor") {
+                if (subArgs[0]?.toLowerCase() === "log") {
+                    await handleGovernorLogCommand(commandCtx)
+                    throw new Error("__DCP_GOVERNOR_LOG_HANDLED__")
                 }
                 await handleFallbackStatsCommand(commandCtx)
                 throw new Error("__DCP_FALLBACK_STATS_HANDLED__")

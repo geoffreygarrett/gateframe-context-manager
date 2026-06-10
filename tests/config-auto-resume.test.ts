@@ -32,3 +32,28 @@ test("mergeLayer preserves fallback.autoResume default when not provided", () =>
     const merged = mergeLayer(defaultConfig, { fallback: {} })
     assert.equal(merged.fallback.autoResume, true)
 })
+
+// --- Task 7: key hygiene ---
+import { getInvalidConfigKeys } from "../lib/config"
+
+test("fallback.autoResume is a known config key", () => {
+    const invalid = getInvalidConfigKeys({ fallback: { autoResume: true } })
+    assert.deepEqual(invalid, [])
+})
+
+test("archive and supersede keys are known config keys", () => {
+    const invalid = getInvalidConfigKeys({
+        archive: { enabled: true, retentionDays: 7 },
+        strategies: { supersede: { enabled: true, idempotentPrefixes: ["git status"] } },
+    })
+    assert.deepEqual(invalid, [])
+})
+
+test("fallback.preserveTags is rejected as an unknown key", () => {
+    const invalid = getInvalidConfigKeys({ fallback: { preserveTags: ["spec"] } })
+    assert.deepEqual(invalid, ["fallback.preserveTags"])
+})
+
+test("defaultConfig has no preserveTags", () => {
+    assert.equal("preserveTags" in (defaultConfig.fallback as any), false)
+})

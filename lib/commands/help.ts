@@ -26,6 +26,7 @@ const BASE_COMMANDS: [string, string][] = [
     ["/dcp manual [on|off]", "Toggle manual mode or set explicit state"],
     ["/dcp fallback stats", "Show Context Governor config and runtime state"],
     ["/dcp fallback resume", "Print the saved Workflow Continuation Contract"],
+    ["/dcp governor log", "Show recent governor events (arm/dispatch/retry/watchdog)"],
 ]
 
 const TOOL_COMMANDS: Record<string, [string, string]> = {

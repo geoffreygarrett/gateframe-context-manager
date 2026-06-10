@@ -15,7 +15,6 @@ export interface FallbackConfig {
     notify: boolean
     debug: boolean
     customCompactionPrompt: string | null
-    preserveTags: string[]
     autoResume: boolean
     /** Watchdog delay before force-dispatching the resume when no session.idle
      *  event arrives (ms). Mainly tunable for tests. */
@@ -58,6 +57,27 @@ export interface GovernorDecision {
     minActTokens: number
 }
 
+export interface GovernorLogEntry {
+    at: number
+    event: string
+    detail?: string
+}
+
+/** Maximum entries retained in the governor event ring buffer. */
+export const GOVERNOR_LOG_CAP = 50
+
+/** Append an event to the governor ring buffer, dropping the oldest past the cap. */
+export function recordGovernorEvent(
+    state: GovernorRuntimeState,
+    event: string,
+    detail?: string,
+): void {
+    state.governorLog.push({ at: Date.now(), event, ...(detail !== undefined && { detail }) })
+    if (state.governorLog.length > GOVERNOR_LOG_CAP) {
+        state.governorLog.splice(0, state.governorLog.length - GOVERNOR_LOG_CAP)
+    }
+}
+
 export interface GovernorRuntimeState {
     cooldownRemaining: number
     lastReclaim: { at: number; beforeTokens: number; afterTokens: number; ok: boolean } | null
@@ -88,6 +108,10 @@ export interface GovernorRuntimeState {
     armedContract: WorkflowContract | null
     resumeRetriesLeft: number
     watchdogTimer: ReturnType<typeof setTimeout> | null
+    /** Number of governor-initiated compactions in this session (PATH A cap). */
+    compactionAttempts: number
+    /** Ring buffer of recent governor events for `/dcp governor log`. */
+    governorLog: GovernorLogEntry[]
 }
 
 export interface GovernorCaptureInput {
@@ -127,5 +151,7 @@ export function createGovernorRuntimeState(): GovernorRuntimeState {
         armedContract: null,
         resumeRetriesLeft: 0,
         watchdogTimer: null,
+        compactionAttempts: 0,
+        governorLog: [],
     }
 }

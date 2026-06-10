@@ -2,6 +2,7 @@
  * DCP Fallback (Context Governor) command handlers.
  * `/dcp fallback stats`  - show governor configuration and runtime state.
  * `/dcp fallback resume` - print the saved Workflow Continuation Contract.
+ * `/dcp governor log`    - print the governor event ring buffer.
  */
 
 import { readFileSync, existsSync } from "node:fs"
@@ -81,4 +82,23 @@ export async function handleFallbackResumeCommand(ctx: FallbackCommandContext): 
 
     await client.tui.showToast({ body: { message, variant: "info" } })
     logger.info("Fallback resume command executed")
+}
+
+export async function handleGovernorLogCommand(ctx: FallbackCommandContext): Promise<void> {
+    const { state, client, logger } = ctx
+    const entries = state.governor.governorLog
+
+    let message: string
+    if (entries.length === 0) {
+        message = "No governor events recorded this session."
+    } else {
+        const lines = entries.map((e) => {
+            const ts = new Date(e.at).toISOString().slice(11, 19)
+            return `  ${ts} ${e.event}${e.detail ? ` — ${e.detail}` : ""}`
+        })
+        message = ["DCP Governor Event Log", ...lines].join("\n")
+    }
+
+    await client.tui.showToast({ body: { message, variant: "info" } })
+    logger.info("Governor log command executed")
 }

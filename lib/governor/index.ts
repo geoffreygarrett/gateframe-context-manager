@@ -6,6 +6,7 @@ import { resolveMaxLimit } from "./parse"
 import { evaluateGovernor } from "./threshold"
 import { captureContract, persistContract } from "./contract"
 import { deriveContractFields } from "./derive"
+import { recordGovernorEvent } from "./types"
 
 export * from "./types"
 export { parseBudget, resolveMaxLimit } from "./parse"
@@ -75,12 +76,30 @@ export async function runGovernor(ctx: RunGovernorCtx): Promise<void> {
             measuredTokens,
             cooldownRemaining: state.governor.cooldownRemaining,
             safePoint: isSafePoint(state),
+            compactionAttempts: state.governor.compactionAttempts,
         })
 
         if (state.governor.cooldownRemaining > 0) state.governor.cooldownRemaining--
 
         if (decision.action === "skip") {
             if (fb.debug) logger.info(`[governor] skip: ${decision.reason}`)
+            // Only log noteworthy skips (above threshold but blocked) to avoid
+            // flooding the ring buffer on every quiet turn.
+            if (measuredTokens >= decision.hardThresholdTokens) {
+                const alreadyLogged = state.governor.governorLog.some(
+                    (e) => e.event === "skip" && e.detail === decision.reason,
+                )
+                recordGovernorEvent(state.governor, "skip", decision.reason)
+                if (
+                    !alreadyLogged &&
+                    /max compaction attempts/i.test(decision.reason) &&
+                    fb.notify
+                ) {
+                    await notify(
+                        `DCP governor: ${decision.reason}; not compacting again this session`,
+                    )
+                }
+            }
             return
         }
 
@@ -111,6 +130,12 @@ export async function runGovernor(ctx: RunGovernorCtx): Promise<void> {
         // The pendingCompaction guard (checked at the top of runGovernor) is
         // what prevents that reentrant pass from triggering a second compaction.
         state.governor.pendingCompaction = true
+        state.governor.compactionAttempts++
+        recordGovernorEvent(
+            state.governor,
+            "act",
+            `compacting at ~${Math.round(measuredTokens / 1000)}k tokens (attempt ${state.governor.compactionAttempts})`,
+        )
         // Reset the one-shot resume guard so this new compaction cycle is
         // allowed exactly one auto-resume turn. The arm/dispatch itself happens
         // in the session.compacted -> session.idle event flow (see hooks.ts);

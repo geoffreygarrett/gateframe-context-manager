@@ -4,6 +4,7 @@ import type { Logger } from "../logger"
 import type { SessionState } from "../state/types"
 import { renderContractMarkdown } from "./contract"
 import type { WorkflowContract } from "./types"
+import { recordGovernorEvent } from "./types"
 
 /**
  * Builds the text for the auto-resume continuation turn dispatched after an
@@ -71,6 +72,7 @@ export function dispatchResume(input: DispatchResumeInput): boolean {
 
     state.governor.pendingResumeDispatch = true
     state.governor.lastResumeDispatchedAt = Date.now()
+    recordGovernorEvent(state.governor, "dispatch", `resume prompt to session ${sessionId}`)
 
     void Promise.resolve(
         client.session.prompt({
@@ -94,6 +96,11 @@ export function dispatchResume(input: DispatchResumeInput): boolean {
                 state.governor.resumeRetriesLeft--
                 state.governor.resumeArmed = true
                 const delay = config.fallback.resumeRetryDelayMs ?? DEFAULT_RETRY_DELAY_MS
+                recordGovernorEvent(
+                    state.governor,
+                    "retry",
+                    `resume dispatch failed; retrying in ${delay}ms (${state.governor.resumeRetriesLeft} left)`,
+                )
                 setTimeout(() => {
                     tryDispatchResume(input)
                 }, delay)
@@ -126,12 +133,14 @@ export function armResume(
     state.governor.armedContract = input.contract
     state.governor.resumeRetriesLeft = DEFAULT_RETRIES
     state.governor.pendingResumeDispatch = false
+    recordGovernorEvent(state.governor, "arm", `session ${input.sessionID}`)
 
     clearResumeWatchdog(state)
     const watchdogMs = config.fallback.resumeWatchdogMs ?? DEFAULT_WATCHDOG_MS
     const timer = setTimeout(() => {
         if (!state.governor.resumeArmed) return
         logger.warn("[governor] resume watchdog fired (no session.idle observed); dispatching anyway")
+        recordGovernorEvent(state.governor, "watchdog", "no session.idle observed; force-dispatching")
         tryDispatchResume(input)
     }, watchdogMs)
     // Do not hold the process open for the watchdog.

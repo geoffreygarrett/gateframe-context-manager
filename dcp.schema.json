@@ -263,6 +263,92 @@
                 "protectUserMessages": false
             }
         },
+        "fallback": {
+            "type": "object",
+            "description": "Context Governor: emergency native compaction when the rendered context exceeds a hard threshold",
+            "additionalProperties": false,
+            "properties": {
+                "enabled": {
+                    "type": "boolean",
+                    "default": false,
+                    "description": "Enable the context governor fallback"
+                },
+                "strategy": {
+                    "type": "string",
+                    "enum": ["compact"],
+                    "default": "compact",
+                    "description": "Reclaim strategy (only native compaction is supported)"
+                },
+                "hardThreshold": {
+                    "type": ["number", "string"],
+                    "default": "85%",
+                    "description": "Context size that triggers an emergency compaction (absolute tokens or percentage of max limit, e.g. \"85%\")"
+                },
+                "targetAfterCompact": {
+                    "type": ["number", "string"],
+                    "default": "40%",
+                    "description": "Target context size after compaction (absolute tokens or percentage)"
+                },
+                "minimumPreserveBudget": {
+                    "type": ["number", "string"],
+                    "default": "20%",
+                    "description": "Minimum context that must be preserved by a compaction (absolute tokens or percentage)"
+                },
+                "maxCompactionAttempts": {
+                    "type": "number",
+                    "default": 1,
+                    "description": "Maximum governor-initiated compactions per session (0 disables the cap)"
+                },
+                "cooldownTurns": {
+                    "type": "number",
+                    "default": 4,
+                    "description": "Turns to wait after a compaction before the governor may act again"
+                },
+                "minContextToAct": {
+                    "type": ["number", "string"],
+                    "default": "30%",
+                    "description": "Do not act below this context size (absolute tokens or percentage)"
+                },
+                "notify": {
+                    "type": "boolean",
+                    "default": true,
+                    "description": "Show a toast when the governor compacts"
+                },
+                "debug": {
+                    "type": "boolean",
+                    "default": false,
+                    "description": "Verbose governor logging (also enables the DCP file logger)"
+                },
+                "customCompactionPrompt": {
+                    "type": ["string", "null"],
+                    "default": null,
+                    "description": "Custom prompt prepended to the native compaction request"
+                },
+                "autoResume": {
+                    "type": "boolean",
+                    "default": true,
+                    "description": "Automatically dispatch a continuation turn (with the Workflow Continuation Contract) after an emergency compaction"
+                }
+            }
+        },
+        "archive": {
+            "type": "object",
+            "description": "Lossless recall: pruned tool outputs are archived to a local SQLite database and can be retrieved with the recall tool",
+            "additionalProperties": false,
+            "properties": {
+                "enabled": {
+                    "type": "boolean",
+                    "default": true,
+                    "description": "Archive pruned tool outputs and register the recall tool"
+                },
+                "retentionDays": {
+                    "type": "number",
+                    "default": 7,
+                    "minimum": 1,
+                    "description": "Days to retain archived outputs before vacuuming"
+                }
+            }
+        },
         "strategies": {
             "type": "object",
             "description": "Automatic pruning strategies",
@@ -310,6 +396,33 @@
                             },
                             "default": [],
                             "description": "Tool names or wildcard patterns excluded from error purging. Supports glob wildcards: * matches any characters, ? matches a single character (e.g., \"mcp_*\", \"my_tool_?\")"
+                        }
+                    }
+                },
+                "supersede": {
+                    "type": "object",
+                    "description": "Prune tool outputs superseded by newer results (re-reads of the same file, repeated idempotent commands)",
+                    "additionalProperties": false,
+                    "properties": {
+                        "enabled": {
+                            "type": "boolean",
+                            "default": true,
+                            "description": "Enable supersede strategy"
+                        },
+                        "idempotentPrefixes": {
+                            "type": "array",
+                            "items": {
+                                "type": "string"
+                            },
+                            "default": [
+                                "git status",
+                                "git diff",
+                                "git log",
+                                "ls",
+                                "npm test",
+                                "npm run test"
+                            ],
+                            "description": "Bash command prefixes considered idempotent; older identical commands are pruned when re-run. Replaces the default list when set."
                         }
                     }
                 }

@@ -15,7 +15,7 @@ const baseConfig: FallbackConfig = {
     notify: true,
     debug: false,
     customCompactionPrompt: null,
-    preserveTags: ["spec", "plan"],
+    autoResume: true,
 }
 
 const ACT = {

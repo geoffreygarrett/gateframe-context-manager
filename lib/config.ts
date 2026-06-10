@@ -152,7 +152,7 @@ export const VALID_CONFIG_KEYS = new Set([
     "fallback.notify",
     "fallback.debug",
     "fallback.customCompactionPrompt",
-    "fallback.preserveTags",
+    "fallback.autoResume",
     "archive",
     "archive.enabled",
     "archive.retentionDays",
@@ -688,21 +688,6 @@ export function validateConfigTypes(config: Record<string, any>): ValidationErro
                 })
             }
 
-            if (fallback.preserveTags !== undefined) {
-                if (!Array.isArray(fallback.preserveTags)) {
-                    errors.push({
-                        key: "fallback.preserveTags",
-                        expected: "string[]",
-                        actual: typeof fallback.preserveTags,
-                    })
-                } else if (!fallback.preserveTags.every((v: unknown) => typeof v === "string")) {
-                    errors.push({
-                        key: "fallback.preserveTags",
-                        expected: "string[]",
-                        actual: "non-string entries",
-                    })
-                }
-            }
         }
     }
 
@@ -921,7 +906,6 @@ export const defaultConfig: PluginConfig = {
         notify: true,
         debug: false,
         customCompactionPrompt: null,
-        preserveTags: ["spec", "plan"],
         autoResume: true,
     },
     archive: {
@@ -1135,7 +1119,6 @@ function mergeFallback(
         notify: override.notify ?? base.notify,
         debug: override.debug ?? base.debug,
         customCompactionPrompt: override.customCompactionPrompt ?? base.customCompactionPrompt,
-        preserveTags: override.preserveTags ?? base.preserveTags,
         autoResume: override.autoResume ?? base.autoResume,
     }
 }
@@ -1214,7 +1197,6 @@ function deepCloneConfig(config: PluginConfig): PluginConfig {
         },
         fallback: {
             ...config.fallback,
-            preserveTags: [...config.fallback.preserveTags],
         },
         archive: { ...config.archive },
         strategies: {

@@ -8,10 +8,13 @@ export interface EvaluateInput {
     cooldownRemaining: number
     /** False if a tool/edit/shell/reclaim is in progress (spec Safe-Point Requirements). */
     safePoint: boolean
+    /** Governor-initiated compactions already performed this session. */
+    compactionAttempts?: number
 }
 
 export function evaluateGovernor(input: EvaluateInput): GovernorDecision {
     const { config, maxLimit, measuredTokens, cooldownRemaining, safePoint } = input
+    const compactionAttempts = input.compactionAttempts ?? 0
     const hardThresholdTokens = parseBudget(config.hardThreshold, maxLimit)
     const targetTokens = parseBudget(config.targetAfterCompact, maxLimit)
     const minPreserveTokens = parseBudget(config.minimumPreserveBudget, maxLimit)
@@ -30,6 +33,13 @@ export function evaluateGovernor(input: EvaluateInput): GovernorDecision {
         return {
             action: "skip",
             reason: "not at a safe point (tool/edit/shell/reclaim in progress)",
+            ...base,
+        }
+    }
+    if (config.maxCompactionAttempts > 0 && compactionAttempts >= config.maxCompactionAttempts) {
+        return {
+            action: "skip",
+            reason: `max compaction attempts reached (${compactionAttempts}/${config.maxCompactionAttempts})`,
             ...base,
         }
     }
