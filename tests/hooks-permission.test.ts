@@ -202,6 +202,91 @@ test("command execute exits after effective permission resolves to deny", async 
     assert.deepEqual(output.parts, [])
 })
 
+test("/dcp help handled command does not throw and clears output.parts", async () => {
+    const promptCalls: any[] = []
+    const handler = createCommandExecuteHandler(
+        {
+            session: {
+                messages: async () => ({ data: [] }),
+                prompt: async (args: any) => {
+                    promptCalls.push(args)
+                },
+            },
+        } as any,
+        createSessionState(),
+        new Logger(false),
+        buildConfig("allow"),
+        "/tmp",
+        { global: undefined, agents: {} },
+    )
+
+    const output = { parts: [{ type: "text", text: "should-clear" }] as any[] }
+
+    await assert.doesNotReject(() => handler({ command: "dcp", sessionID: "session-1", arguments: "help" }, output))
+
+    assert.equal(output.parts.length, 0)
+    assert.equal(promptCalls.length, 1)
+    assert.equal(promptCalls[0]?.body?.noReply, true)
+    assert.equal(promptCalls[0]?.body?.parts?.[0]?.ignored, true)
+    assert.match(promptCalls[0]?.body?.parts?.[0]?.text, /DCP Commands/i)
+})
+
+test("/dcp context handled command does not throw and clears output.parts", async () => {
+    const promptCalls: any[] = []
+    const handler = createCommandExecuteHandler(
+        {
+            session: {
+                messages: async () => ({ data: [] }),
+                prompt: async (args: any) => {
+                    promptCalls.push(args)
+                },
+            },
+        } as any,
+        createSessionState(),
+        new Logger(false),
+        buildConfig("allow"),
+        "/tmp",
+        { global: undefined, agents: {} },
+    )
+
+    const output = { parts: [{ type: "text", text: "should-clear" }] as any[] }
+
+    await assert.doesNotReject(() => handler({ command: "dcp", sessionID: "session-1", arguments: "context" }, output))
+
+    assert.equal(output.parts.length, 0)
+    assert.equal(promptCalls.length, 1)
+    assert.equal(promptCalls[0]?.body?.noReply, true)
+    assert.equal(promptCalls[0]?.body?.parts?.[0]?.ignored, true)
+})
+
+test("/dcp stats handled command does not throw and clears output.parts", async () => {
+    const promptCalls: any[] = []
+    const handler = createCommandExecuteHandler(
+        {
+            session: {
+                messages: async () => ({ data: [] }),
+                prompt: async (args: any) => {
+                    promptCalls.push(args)
+                },
+            },
+        } as any,
+        createSessionState(),
+        new Logger(false),
+        buildConfig("allow"),
+        "/tmp",
+        { global: undefined, agents: {} },
+    )
+
+    const output = { parts: [{ type: "text", text: "should-clear" }] as any[] }
+
+    await assert.doesNotReject(() => handler({ command: "dcp", sessionID: "session-1", arguments: "stats" }, output))
+
+    assert.equal(output.parts.length, 0)
+    assert.equal(promptCalls.length, 1)
+    assert.equal(promptCalls[0]?.body?.noReply, true)
+    assert.equal(promptCalls[0]?.body?.parts?.[0]?.ignored, true)
+})
+
 test("text complete strips hallucinated metadata tags", async () => {
     const output = { text: "alpha <dcp>beta</dcp> omega" }
     const handler = createTextCompleteHandler()
