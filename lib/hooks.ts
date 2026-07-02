@@ -342,6 +342,11 @@ export function createCommandExecuteHandler(
     workingDirectory: string,
     hostPermissions: HostPermissionSnapshot,
 ) {
+    function markDcpCommandHandled(output: { parts: any[] }): void {
+        // Clear command output parts so OpenCode won't forward the /dcp message to the model.
+        output.parts.length = 0
+    }
+
     return async (
         input: { command: string; sessionID: string; arguments: string },
         output: { parts: any[] },
@@ -387,34 +392,41 @@ export function createCommandExecuteHandler(
 
             if (subcommand === "context") {
                 await handleContextCommand(commandCtx)
-                throw new Error("__DCP_CONTEXT_HANDLED__")
+                markDcpCommandHandled(output)
+                return
             }
 
             if (subcommand === "stats") {
                 await handleStatsCommand(commandCtx)
-                throw new Error("__DCP_STATS_HANDLED__")
+                markDcpCommandHandled(output)
+                return
             }
 
             if (subcommand === "fallback") {
                 if (subArgs[0]?.toLowerCase() === "resume") {
                     await handleFallbackResumeCommand(commandCtx)
-                    throw new Error("__DCP_FALLBACK_RESUME_HANDLED__")
+                    markDcpCommandHandled(output)
+                    return
                 }
                 if (subArgs[0]?.toLowerCase() === "log") {
                     await handleGovernorLogCommand(commandCtx)
-                    throw new Error("__DCP_GOVERNOR_LOG_HANDLED__")
+                    markDcpCommandHandled(output)
+                    return
                 }
                 await handleFallbackStatsCommand(commandCtx)
-                throw new Error("__DCP_FALLBACK_STATS_HANDLED__")
+                markDcpCommandHandled(output)
+                return
             }
 
             if (subcommand === "governor") {
                 if (subArgs[0]?.toLowerCase() === "log") {
                     await handleGovernorLogCommand(commandCtx)
-                    throw new Error("__DCP_GOVERNOR_LOG_HANDLED__")
+                    markDcpCommandHandled(output)
+                    return
                 }
                 await handleFallbackStatsCommand(commandCtx)
-                throw new Error("__DCP_FALLBACK_STATS_HANDLED__")
+                markDcpCommandHandled(output)
+                return
             }
 
             if (subcommand === "sweep") {
@@ -423,19 +435,22 @@ export function createCommandExecuteHandler(
                     args: subArgs,
                     workingDirectory,
                 })
-                throw new Error("__DCP_SWEEP_HANDLED__")
+                markDcpCommandHandled(output)
+                return
             }
 
             if (subcommand === "manual") {
                 await handleManualToggleCommand(commandCtx, subArgs[0]?.toLowerCase())
-                throw new Error("__DCP_MANUAL_HANDLED__")
+                markDcpCommandHandled(output)
+                return
             }
 
             if (subcommand === "compress") {
                 const userFocus = subArgs.join(" ").trim()
                 const prompt = await handleManualTriggerCommand(commandCtx, "compress", userFocus)
                 if (!prompt) {
-                    throw new Error("__DCP_MANUAL_TRIGGER_BLOCKED__")
+                    markDcpCommandHandled(output)
+                    return
                 }
 
                 state.manualMode = "compress-pending"
@@ -457,7 +472,8 @@ export function createCommandExecuteHandler(
                     ...commandCtx,
                     args: subArgs,
                 })
-                throw new Error("__DCP_DECOMPRESS_HANDLED__")
+                markDcpCommandHandled(output)
+                return
             }
 
             if (subcommand === "recompress") {
@@ -465,11 +481,13 @@ export function createCommandExecuteHandler(
                     ...commandCtx,
                     args: subArgs,
                 })
-                throw new Error("__DCP_RECOMPRESS_HANDLED__")
+                markDcpCommandHandled(output)
+                return
             }
 
             await handleHelpCommand(commandCtx)
-            throw new Error("__DCP_HELP_HANDLED__")
+            markDcpCommandHandled(output)
+            return
         }
     }
 }
