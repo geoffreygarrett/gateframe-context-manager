@@ -1,5 +1,52 @@
+# Dependencies
 node_modules/
+
+# Build outputs
 dist/
+coverage/
+*.tsbuildinfo
+
+# Nix build outputs
+/result
+result
+result-*
+
+# Logs
 *.log
-.DS_Store
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# Runtime/local OpenCode state
 .opencode/
+.dcp-governor/
+*.sqlite
+*.sqlite-shm
+*.sqlite-wal
+archive.db
+archive.db-shm
+archive.db-wal
+
+# Env / local config
+.env
+.env.*
+!.env.example
+
+# Editor / OS
+.DS_Store
+.idea/
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.json
+*.swp
+*.swo
+
+# Direnv
+.direnv/
+.envrc.local
+
+# Temporary files
+tmp/
+temp/
+.cache/
