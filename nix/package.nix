@@ -36,6 +36,10 @@ buildNpmPackage rec {
     pkgs.nodejs_22
   ];
 
+  nativeCheckInputs = lib.optionals runTests [
+    pkgs.git
+  ];
+
   doCheck = runTests;
 
   checkPhase = ''
