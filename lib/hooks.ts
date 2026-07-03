@@ -342,9 +342,18 @@ export function createCommandExecuteHandler(
     workingDirectory: string,
     hostPermissions: HostPermissionSnapshot,
 ) {
-    function markDcpCommandHandled(output: { parts: any[] }): void {
+    class DcpCommandHandledAbort extends Error {
+        constructor() {
+            // Keep message empty to avoid surfacing a sentinel string to users.
+            super("")
+            this.name = "DcpCommandHandledAbort"
+        }
+    }
+
+    function abortHandledDcpCommand(output: { parts: any[] }): never {
         // Clear command output parts so OpenCode won't forward the /dcp message to the model.
         output.parts.length = 0
+        throw new DcpCommandHandledAbort()
     }
 
     return async (
@@ -392,41 +401,34 @@ export function createCommandExecuteHandler(
 
             if (subcommand === "context") {
                 await handleContextCommand(commandCtx)
-                markDcpCommandHandled(output)
-                return
+                abortHandledDcpCommand(output)
             }
 
             if (subcommand === "stats") {
                 await handleStatsCommand(commandCtx)
-                markDcpCommandHandled(output)
-                return
+                abortHandledDcpCommand(output)
             }
 
             if (subcommand === "fallback") {
                 if (subArgs[0]?.toLowerCase() === "resume") {
                     await handleFallbackResumeCommand(commandCtx)
-                    markDcpCommandHandled(output)
-                    return
+                    abortHandledDcpCommand(output)
                 }
                 if (subArgs[0]?.toLowerCase() === "log") {
                     await handleGovernorLogCommand(commandCtx)
-                    markDcpCommandHandled(output)
-                    return
+                    abortHandledDcpCommand(output)
                 }
                 await handleFallbackStatsCommand(commandCtx)
-                markDcpCommandHandled(output)
-                return
+                abortHandledDcpCommand(output)
             }
 
             if (subcommand === "governor") {
                 if (subArgs[0]?.toLowerCase() === "log") {
                     await handleGovernorLogCommand(commandCtx)
-                    markDcpCommandHandled(output)
-                    return
+                    abortHandledDcpCommand(output)
                 }
                 await handleFallbackStatsCommand(commandCtx)
-                markDcpCommandHandled(output)
-                return
+                abortHandledDcpCommand(output)
             }
 
             if (subcommand === "sweep") {
@@ -435,22 +437,19 @@ export function createCommandExecuteHandler(
                     args: subArgs,
                     workingDirectory,
                 })
-                markDcpCommandHandled(output)
-                return
+                abortHandledDcpCommand(output)
             }
 
             if (subcommand === "manual") {
                 await handleManualToggleCommand(commandCtx, subArgs[0]?.toLowerCase())
-                markDcpCommandHandled(output)
-                return
+                abortHandledDcpCommand(output)
             }
 
             if (subcommand === "compress") {
                 const userFocus = subArgs.join(" ").trim()
                 const prompt = await handleManualTriggerCommand(commandCtx, "compress", userFocus)
                 if (!prompt) {
-                    markDcpCommandHandled(output)
-                    return
+                    abortHandledDcpCommand(output)
                 }
 
                 state.manualMode = "compress-pending"
@@ -472,8 +471,7 @@ export function createCommandExecuteHandler(
                     ...commandCtx,
                     args: subArgs,
                 })
-                markDcpCommandHandled(output)
-                return
+                abortHandledDcpCommand(output)
             }
 
             if (subcommand === "recompress") {
@@ -481,13 +479,11 @@ export function createCommandExecuteHandler(
                     ...commandCtx,
                     args: subArgs,
                 })
-                markDcpCommandHandled(output)
-                return
+                abortHandledDcpCommand(output)
             }
 
             await handleHelpCommand(commandCtx)
-            markDcpCommandHandled(output)
-            return
+            abortHandledDcpCommand(output)
         }
     }
 }

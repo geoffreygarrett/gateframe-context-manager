@@ -202,7 +202,7 @@ test("command execute exits after effective permission resolves to deny", async 
     assert.deepEqual(output.parts, [])
 })
 
-test("/dcp help handled command does not throw and clears output.parts", async () => {
+test("/dcp help handled command aborts and clears output.parts", async () => {
     const promptCalls: any[] = []
     const handler = createCommandExecuteHandler(
         {
@@ -222,7 +222,13 @@ test("/dcp help handled command does not throw and clears output.parts", async (
 
     const output = { parts: [{ type: "text", text: "should-clear" }] as any[] }
 
-    await assert.doesNotReject(() => handler({ command: "dcp", sessionID: "session-1", arguments: "help" }, output))
+    await assert.rejects(
+        () => handler({ command: "dcp", sessionID: "session-1", arguments: "help" }, output),
+        (err: any) => {
+            assert.equal(err?.name, "DcpCommandHandledAbort")
+            return true
+        },
+    )
 
     assert.equal(output.parts.length, 0)
     assert.equal(promptCalls.length, 1)
@@ -231,7 +237,7 @@ test("/dcp help handled command does not throw and clears output.parts", async (
     assert.match(promptCalls[0]?.body?.parts?.[0]?.text, /DCP Commands/i)
 })
 
-test("/dcp context handled command does not throw and clears output.parts", async () => {
+test("/dcp context handled command aborts and clears output.parts", async () => {
     const promptCalls: any[] = []
     const handler = createCommandExecuteHandler(
         {
@@ -251,7 +257,13 @@ test("/dcp context handled command does not throw and clears output.parts", asyn
 
     const output = { parts: [{ type: "text", text: "should-clear" }] as any[] }
 
-    await assert.doesNotReject(() => handler({ command: "dcp", sessionID: "session-1", arguments: "context" }, output))
+    await assert.rejects(
+        () => handler({ command: "dcp", sessionID: "session-1", arguments: "context" }, output),
+        (err: any) => {
+            assert.equal(err?.name, "DcpCommandHandledAbort")
+            return true
+        },
+    )
 
     assert.equal(output.parts.length, 0)
     assert.equal(promptCalls.length, 1)
@@ -259,7 +271,7 @@ test("/dcp context handled command does not throw and clears output.parts", asyn
     assert.equal(promptCalls[0]?.body?.parts?.[0]?.ignored, true)
 })
 
-test("/dcp stats handled command does not throw and clears output.parts", async () => {
+test("/dcp stats handled command aborts and clears output.parts", async () => {
     const promptCalls: any[] = []
     const handler = createCommandExecuteHandler(
         {
@@ -279,7 +291,13 @@ test("/dcp stats handled command does not throw and clears output.parts", async 
 
     const output = { parts: [{ type: "text", text: "should-clear" }] as any[] }
 
-    await assert.doesNotReject(() => handler({ command: "dcp", sessionID: "session-1", arguments: "stats" }, output))
+    await assert.rejects(
+        () => handler({ command: "dcp", sessionID: "session-1", arguments: "stats" }, output),
+        (err: any) => {
+            assert.equal(err?.name, "DcpCommandHandledAbort")
+            return true
+        },
+    )
 
     assert.equal(output.parts.length, 0)
     assert.equal(promptCalls.length, 1)
