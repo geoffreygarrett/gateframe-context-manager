@@ -178,6 +178,14 @@ function validateRuntimeImportGraph() {
                 continue
             }
 
+            // jsonc-parser's package-root ESM shape is awkward under direct Node
+            // resolution, but tsup bundles it via tsup.config.ts noExternal. Treat it
+            // as an allowed bundled runtime import and let the bundle/tarball checks
+            // catch regressions.
+            if (entry.specifier === "jsonc-parser") {
+                continue
+            }
+
             if (entry.specifier === "jsonc-parser/lib/esm/main.js") {
                 continue
             }
